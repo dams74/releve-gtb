@@ -80,7 +80,8 @@ const ETATS={present:'Présent',absent:'Absent',ajout:'À ajouter'};
 const TYPES={TM:'Télémesure',TS:'Télésignalisation',TA:'Téléalarme',TC:'Télécommande',TR:'Téléréglage',TCpt:'Comptage'};
 const CIRC=['Radiateurs','Plancher chauffant','CTA','Aérothermes','ECS','Autre'];
 const el=()=>({etat:null,rem:''});
-const nvCircuit=()=>({id:uid(),nom:'',type:'',pp:null,pa:null,remP:'',v3v:{...el(),cmd:null},sdep:el(),sret:el(),surch:el(),cpt:el(),rem:''});
+const nvEcs=()=>({pompe:{...el(),type:null},ballon:el(),sbal:el(),sprod:el(),pbou:el(),sbou:el()});
+const nvCircuit=()=>({id:uid(),nom:'',type:'',pp:null,pa:null,remP:'',v3v:{...el(),cmd:null},sdep:el(),sret:el(),surch:el(),cpt:el(),ecs:nvEcs(),rem:''});
 const GEN={chaudiere:{lib:'Chaudière',opts:[['cmd','Commande chaudière'],['cons','Consigne chaudière'],['def','Défaut chaudière'],['rec','Pompe de recyclage'],['v2v','Vanne 2 voies d\'isolement']]},
  rcu:{lib:'RCU',opts:[['sdep','Sonde départ'],['sret','Sonde retour'],['skid','Défaut skid chauffage']]}};
 const nvGen=t=>({id:uid(),type:t,nom:'',modele:'',kw:'',etat:'present',rem:'',opt:{},fdc:null});
@@ -107,7 +108,8 @@ function sauver(){try{R.maj=Date.now();localStorage.setItem(PFX+R.id,JSON.string
  catch(e){alerte('Enregistrement impossible. Exporte ton relevé maintenant, avant de fermer.');return false}}
 function migrer(r){
  if(!r.locaux){r.locaux=[{...r.chauf,id:'ch',type:'chauf',circuits:r.circuits}];delete r.chauf;delete r.circuits;r.plus.forEach(p=>{if(!p.cid)p.cid='ch'})}
- for(const L of r.locaux)if(L.type==='chauf'){for(const k of['sext','crem','cecs'])L[k]??=el();L.circuits.forEach(c=>c.cpt??=el());L.gen=L.gen.map((g,i)=>({...nvGen('chaudiere'),id:'g'+i+r.id,...g}))}
+ for(const L of r.locaux)if(L.type==='chauf'){for(const k of['sext','crem','cecs'])L[k]??=el();L.circuits.forEach(c=>{c.cpt??=el();if(!c.ecs){c.ecs=nvEcs();
+   if(c.type==='ECS'&&(c.pp!==null||c.pa!==null)){const n=(c.pp||0)+(c.pa||0),q=c.ecs.pompe;q.etat=c.pp?'present':c.pa?'ajout':'absent';q.type=n?(n>1?'double':'simple'):null;q.rem=[c.remP,(c.pp&&c.pa)||n>2?`Saisie d'origine : ${c.pp||0} présente(s), ${c.pa||0} à ajouter`:''].filter(Boolean).join('. ')}}});L.gen=L.gen.map((g,i)=>({...nvGen('chaudiere'),id:'g'+i+r.id,...g}))}
  return r}
 function charger(id){try{const r=JSON.parse(localStorage.getItem(PFX+id));return r&&migrer(r)}catch(e){return null}}
 function tous(){const l=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.startsWith(PFX)){const r=charger(k.slice(PFX.length));if(r)l.push(r)}}}
@@ -163,13 +165,18 @@ function points(r,avecSup){const T=[];
  });
  h.circuits.forEach((c,i)=>{const n=nomCirc(c,i),k=c.id+'.';
   add(k+'cons',n,'Régulation','Consigne de départ','TR','Logiciel','°C','');
-  let num=0;for(const [q,e] of [['pp','present'],['pa','ajout']])for(let j=1;j<=(c[q]||0);j++){num++;const P='Pompe '+num,z=k+q+j;
+  const X2=c.type==='ECS'&&c.ecs,tcts=(z,P,e)=>{add(z+'c',n,P,'Commande','TC','Tout ou rien','',e);add(z+'m',n,P,'Retour de marche','TS','Contact sec','',e)};
+  if(X2&&on(X2.pompe)){const d=X2.pompe.type==='double',e=X2.pompe.etat;tcts(k+'pp1',d?'Pompe 1':'Pompe',e);if(d)tcts(k+'pp2','Pompe 2',e)}
+  let num=0;if(!X2)for(const [q,e] of [['pp','present'],['pa','ajout']])for(let j=1;j<=(c[q]||0);j++){num++;const P='Pompe '+num,z=k+q+j;
    add(z+'c',n,P,'Commande','TC','Tout ou rien','',e);add(z+'m',n,P,'Retour de marche','TS','Contact sec','',e)}
   if(on(c.v3v)){const e=c.v3v.etat;
    if(c.v3v.cmd==='3pts'){add(k+'vo',n,'Vanne 3 voies','Ouverture','TC','Tout ou rien','',e);add(k+'vf',n,'Vanne 3 voies','Fermeture','TC','Tout ou rien','',e)}
    else add(k+'v',n,'Vanne 3 voies','Commande','TR',c.v3v.cmd==='010'?'0-10 V':'À préciser','%',e)}
   if(on(c.sdep))add(k+'sd',n,'Sonde départ','Température','TM','Sonde','°C',c.sdep.etat);
   if(on(c.sret))add(k+'sr',n,'Sonde retour','Température','TM','Sonde','°C',c.sret.etat);
+  if(X2){const T=(z,q,o)=>add(k+z,n,q,'Température','TM','Sonde','°C',o.etat);
+   if(on(X2.ballon)&&on(X2.sbal))T('sbal','Sonde ballon',X2.sbal);if(on(X2.sprod))T('sprod','Sonde départ production ECS',X2.sprod);
+   if(on(X2.pbou))tcts(k+'pbou','Pompe de bouclage',X2.pbou.etat);if(on(X2.sbou))T('sbou','Sonde retour bouclage',X2.sbou)}
   if(c.type==='Plancher chauffant'&&on(c.surch))add(k+'su',n,'Thermostat de surchauffe','Défaut surchauffe','TA','Contact sec','',c.surch.etat);
   if(on(c.cpt))add(k+'ce',n,'Compteur d\'énergie','Énergie','TCpt','Modbus','kWh',c.cpt.etat,'Modbus');
  });
@@ -187,7 +194,8 @@ function manques(r){const m=[];for(const h of r.locaux){const L=nomLoc(h),t=(e,n
   for(const [k,,ss] of CTAO)if(u.opt[k])for(const [sk,sl,ch] of ss||[])if(ch&&!u.opt[sk])a(n+sl.toLowerCase()+(sk==='regf'?' du registre':''))});continue}
  t(h.pressostat,'pressostat');t(h.capteur,'capteur de pression');t(h.sext,'sonde extérieure');t(h.crem,'compteur d\'eau remplissage');t(h.cecs,'compteur d\'eau ECS');
  h.gen.forEach(g=>{if(g.etat==='absent')return;const n=nomGen(h,g)+', ';if(!GEN[g.type].opts.some(([k])=>g.opt[k]))a(n+'aucune case cochée');if(g.opt.v2v&&!g.fdc)a(n+'fin de course de la vanne d\'isolement')});
- h.circuits.forEach((c,i)=>{const n=nomCirc(c,i)+', ';if(!c.type)a(n+'type de circuit');if(c.pp===null&&c.pa===null)a(n+'pompes');
+ h.circuits.forEach((c,i)=>{const n=nomCirc(c,i)+', ';if(!c.type)a(n+'type de circuit');if(c.type==='ECS'){const x=c.ecs;t(x.pompe,n+'pompe');if(on(x.pompe)&&!x.pompe.type)a(n+'pompe simple ou double');t(x.ballon,n+'ballon de stockage');if(on(x.ballon))t(x.sbal,n+'sonde ballon');t(x.sprod,n+'sonde départ production ECS');t(x.pbou,n+'pompe de bouclage');t(x.sbou,n+'sonde retour bouclage')}
+  else if(c.pp===null&&c.pa===null)a(n+'pompes');
   t(c.v3v,n+'vanne 3 voies');if(on(c.v3v)&&!c.v3v.cmd)a(n+'commande de la vanne');t(c.sdep,n+'sonde départ');t(c.sret,n+'sonde retour');
   if(c.type==='Plancher chauffant')t(c.surch,n+'thermostat de surchauffe');t(c.cpt,n+'compteur d\'énergie')})}
  return m}
@@ -263,7 +271,7 @@ function vLocal(){const p=CX.p,g=p+'regul.';$('#vue').innerHTML=sousnav()+`<div 
  `<h2>Régulation en place</h2><div class="carte">${seg(g+'etat',ETATS,'Régulation')}<p></p>${champ('Marque',g+'marque')}${champ('Modèle',g+'modele')}${champ('Protocole',g+'protocole',{ph:'BACnet, Modbus...'})}
  <p class="doux">Entrées et sorties libres</p><div class="quatre">${[['DI','di'],['DO','do'],['AI','ai'],['AO','ao']].map(([l,k])=>champ(l,g+k,{mode:'numeric'})).join('')}</div>${remarque(g+'rem')}</div>
  <button class="btn sup" data-a="supL">Supprimer ce local</button>`}
-const res=c=>{const p=(c.pp||0)+(c.pa||0);return[c.type||'Type à renseigner',c.pp===null&&c.pa===null?'pompes à relever':p+(p>1?' pompes':' pompe')].join(' · ')};
+const res=c=>{if(c.type==='ECS'){const q=c.ecs.pompe;return'ECS · '+(!q.etat?'pompe à relever':on(q)?'pompe '+(q.type||'à préciser'):'sans pompe')}const p=(c.pp||0)+(c.pa||0);return[c.type||'Type à renseigner',c.pp===null&&c.pa===null?'pompes à relever':p+(p>1?' pompes':' pompe')].join(' · ')};
 const coches=(o,l)=>nb(l.filter(([k])=>o[k]).length,'élément coché','éléments cochés')||'éléments à relever';
 function vEquips(){const L=CX.L,Q=equips(L),l=(a,t,f)=>{const x=Q.filter(q=>q.arr===a);return x.length?(t?`<h2>${t}</h2>`:'')+x.map(q=>fiche(`#/r/${R.id}/e/${q.e.id}`,q.nom,f(q.e),q.e.id)).join(''):''};
  $('#vue').innerHTML=sousnav()+(L.type==='cta'?'<button class="btn" data-a="addE" data-t="cta">Ajouter une CTA</button>':'<button class="btn" data-a="ajoutE">Ajouter un équipement</button>')+avertD(L)+
@@ -281,11 +289,11 @@ function vCta(){const u=CX.E.e,p=CX.p;
  $('#vue').innerHTML=`<div class="carte">${champ('Nom de la CTA',p+'nom',{ph:CX.E.nom})}${champ('Marque et modèle',p+'modele')}${seg(p+'etat',{present:'Présent',ajout:'À ajouter'},'État')}</div>`+
  CTA.map(([t,l])=>`<h2>${t}</h2><div class="carte">${l.map(([k,lib,ss])=>coche(lib,p+'opt.'+k,u.opt[k]&&ss?`<div class="prec">${ss.map(([sk,sl,ch])=>ch?quest(sl,p+'opt.'+sk,ch):coche(sl,p+'opt.'+sk)).join('')}</div>`:'')).join('')}</div>`).join('')+
  `<h2>Remarque</h2><div class="carte">${zone('Remarque sur la CTA',p+'rem')}</div>`+fin('Supprimer cette CTA')}
-function vCircuit(){const c=CX.E.e,p=CX.p;
+function vCircuit(){const c=CX.E.e,p=CX.p,ecs=c.type==='ECS';
  const v=c.v3v.etat==='present'||c.v3v.etat==='ajout'?`<p class="doux" style="margin:10px 0 6px">Commande de la vanne</p>${seg(p+'v3v.cmd',{'010':'0-10 V','3pts':'3 points'},'Commande de la vanne')}`:'';
  $('#vue').innerHTML=`<div class="carte">${champ('Nom du circuit',p+'nom',{ph:'Radiateurs aile nord'})}<label class="ch">Type<select data-b="${p}type" data-re="1"><option value="">À choisir</option>${CIRC.map(t=>`<option ${t===c.type?'selected':''}>${t}</option>`).join('')}</select></label></div>
- <div class="carte"><div class="el"><b>Pompes</b>${pas('Présentes',p+'pp')}${pas('À ajouter',p+'pa')}${remarque(p+'remP')}</div>
- ${element('Vanne 3 voies',p+'v3v',v)}${element('Sonde départ',p+'sdep')}${element('Sonde retour',p+'sret')}${c.type==='Plancher chauffant'?element('Thermostat de surchauffe',p+'surch'):''}${element('Compteur d\'énergie (Modbus)',p+'cpt')}</div>
+ <div class="carte">${ecs?element('Pompe',p+'ecs.pompe',on(c.ecs.pompe)?quest('Pompe simple ou double ?',p+'ecs.pompe.type',{simple:'Simple',double:'Double'}):''):`<div class="el"><b>Pompes</b>${pas('Présentes',p+'pp')}${pas('À ajouter',p+'pa')}${remarque(p+'remP')}</div>`}
+ ${element('Vanne 3 voies',p+'v3v',v)}${element('Sonde départ',p+'sdep')}${element('Sonde retour',p+'sret')}${ecs?element('Ballon de stockage',p+'ecs.ballon')+(on(c.ecs.ballon)?element('Sonde ballon',p+'ecs.sbal'):'')+element('Sonde départ production ECS',p+'ecs.sprod')+element('Pompe de bouclage',p+'ecs.pbou')+element('Sonde retour bouclage',p+'ecs.sbou'):''}${c.type==='Plancher chauffant'?element('Thermostat de surchauffe',p+'surch'):''}${element('Compteur d\'énergie (Modbus)',p+'cpt')}</div>
  <div class="carte">${zone('Remarque sur le circuit',p+'rem')}</div>
  `+fin('Supprimer ce circuit')}
 function vPoints(){const P=points(R),U=ents(R),g=new Map();
@@ -385,8 +393,9 @@ function lignesReleve(r){const E=e=>ETATS[e]||'Non relevé',o=[];
  for(const x of h.gen){const n=nomGen(h,x),op=GEN[x.type].opts,vu=op.some(([k])=>x.opt[k]);A(n,GEN[x.type].lib,E(x.etat),[x.modele,x.kw&&x.kw+' kW'].filter(Boolean).join(', '),x.rem);
   for(const [k,l] of op)A(n,l,x.opt[k]?E(x.etat):vu?'Absent':'Non relevé',k==='v2v'&&x.opt.v2v?'Fin de course : '+(x.fdc||'non relevé'):'','')}
  h.circuits.forEach((c,i)=>{const n=nomCirc(c,i),C=(l,e,d='')=>A(n,l,E(e.etat),d,e.rem);A(n,'Circuit','',c.type||'Type non relevé',c.rem);
-  if(c.pp===null&&c.pa===null)A(n,'Pompes','Non relevé','',c.remP);else{if(c.pp||!c.pa)A(n,'Pompes',c.pp?'Présent':'Absent',c.pp?'Quantité : '+c.pp:'',c.remP);if(c.pa)A(n,'Pompes','À ajouter','Quantité : '+c.pa,c.pp?'':c.remP)}
+  if(c.type==='ECS')C('Pompe',c.ecs.pompe,on(c.ecs.pompe)?({simple:'Simple',double:'Double'}[c.ecs.pompe.type]||'Simple ou double : non relevé'):'');else if(c.pp===null&&c.pa===null)A(n,'Pompes','Non relevé','',c.remP);else{if(c.pp||!c.pa)A(n,'Pompes',c.pp?'Présent':'Absent',c.pp?'Quantité : '+c.pp:'',c.remP);if(c.pa)A(n,'Pompes','À ajouter','Quantité : '+c.pa,c.pp?'':c.remP)}
   C('Vanne 3 voies',c.v3v,on(c.v3v)?'Commande : '+({'010':'0-10 V','3pts':'3 points'}[c.v3v.cmd]||'non relevée'):'');C('Sonde départ',c.sdep);C('Sonde retour',c.sret);
+  if(c.type==='ECS'){const x=c.ecs;C('Ballon de stockage',x.ballon);if(on(x.ballon))C('Sonde ballon',x.sbal);C('Sonde départ production ECS',x.sprod);C('Pompe de bouclage',x.pbou);C('Sonde retour bouclage',x.sbou)}
   if(c.type==='Plancher chauffant')C('Thermostat de surchauffe',c.surch);C('Compteur d\'énergie',c.cpt,'Modbus')})}
  return o}
 
