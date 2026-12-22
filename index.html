@@ -76,11 +76,11 @@ const ETATS={present:'Présent',absent:'Absent',ajout:'À ajouter'};
 const TYPES={TM:'Télémesure',TS:'Télésignalisation',TA:'Téléalarme',TC:'Télécommande',TR:'Téléréglage',TCpt:'Comptage'};
 const CIRC=['Radiateurs','Plancher chauffant','CTA','Aérothermes','ECS','Autre'];
 const el=()=>({etat:null,rem:''});
-const nvCircuit=()=>({id:uid(),nom:'',type:'',pp:null,pa:null,remP:'',v3v:{...el(),cmd:null},sdep:el(),sret:el(),surch:el(),rem:''});
+const nvCircuit=()=>({id:uid(),nom:'',type:'',pp:null,pa:null,remP:'',v3v:{...el(),cmd:null},sdep:el(),sret:el(),surch:el(),cpt:el(),rem:''});
 const GEN={chaudiere:{lib:'Chaudière',opts:[['cmd','Commande chaudière'],['cons','Consigne chaudière'],['def','Défaut chaudière'],['rec','Pompe de recyclage'],['v2v','Vanne 2 voies d\'isolement']]},
  rcu:{lib:'RCU',opts:[['sdep','Sonde départ'],['sret','Sonde retour'],['skid','Défaut skid chauffage']]}};
 const nvGen=t=>({id:uid(),type:t,nom:'',modele:'',kw:'',etat:'present',rem:'',opt:{},fdc:null});
-const nvReleve=d=>({id:uid(),...d,statut:'cours',remSite:'',chauf:{nom:'Chaufferie',rem:'',gen:[],pressostat:el(),capteur:el(),sext:el(),
+const nvReleve=d=>({id:uid(),...d,statut:'cours',remSite:'',chauf:{nom:'Chaufferie',rem:'',gen:[],pressostat:el(),capteur:el(),sext:el(),crem:el(),cecs:el(),
  regul:{etat:null,rem:'',marque:'',modele:'',protocole:'',di:'',do:'',ai:'',ao:''}},circuits:[],mod:{},sup:[],plus:[]});
 
 /* ---------- Stockage ---------- */
@@ -88,7 +88,7 @@ let R=null;
 function alerte(t){const a=$('#alerte');a.textContent=t||'';a.hidden=!t}
 function sauver(){try{R.maj=Date.now();localStorage.setItem(PFX+R.id,JSON.stringify(R));alerte('');return true}
  catch(e){alerte('Enregistrement impossible. Exporte ton relevé maintenant, avant de fermer.');return false}}
-function charger(id){try{const r=JSON.parse(localStorage.getItem(PFX+id));if(r)r.chauf.sext??=el();if(r)r.chauf.gen=r.chauf.gen.map((g,i)=>({...nvGen('chaudiere'),id:'g'+i+r.id,...g}));return r}catch(e){return null}}
+function charger(id){try{const r=JSON.parse(localStorage.getItem(PFX+id));if(r){for(const k of['sext','crem','cecs'])r.chauf[k]??=el();r.circuits.forEach(c=>c.cpt??=el())}if(r)r.chauf.gen=r.chauf.gen.map((g,i)=>({...nvGen('chaudiere'),id:'g'+i+r.id,...g}));return r}catch(e){return null}}
 function tous(){const l=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.startsWith(PFX)){const r=charger(k.slice(PFX.length));if(r)l.push(r)}}}
  catch(e){alerte('Le stockage du navigateur est bloqué. Les relevés ne seront pas conservés.')}
  return l.sort((a,b)=>(b.maj||0)-(a.maj||0))}
@@ -101,12 +101,14 @@ const nomGen=(r,g)=>g.nom.trim()||GEN[g.type].lib+' '+(r.chauf.gen.filter(x=>x.t
 const ents=r=>[...r.chauf.gen.map(g=>({id:g.id,nom:nomGen(r,g)})),...r.circuits.map((c,i)=>({id:c.id,nom:nomCirc(c,i)}))];
 function points(r,avecSup){
  const L=[],lieu=r.chauf.nom.trim()||'Chaufferie';
- const add=(key,circuit,equip,point,type,signal,unite,etat)=>L.push({key,circuit,equip,point,type,signal,unite,etat,rem:''});
+ const add=(key,circuit,equip,point,type,signal,unite,etat,proto)=>L.push({key,circuit,equip,point,type,signal,unite,etat,proto,rem:''});
  const on=e=>e.etat==='present'||e.etat==='ajout';
  const h=r.chauf;
  if(on(h.pressostat))add('ch.press','','Pressostat','Défaut pression','TA','Contact sec','',h.pressostat.etat);
  if(on(h.capteur))add('ch.capt','','Capteur de pression','Pression d\'eau','TM','Analogique','bar',h.capteur.etat);
  if(on(h.sext))add('ch.sext','','Sonde extérieure','Température','TM','Sonde','°C',h.sext.etat);
+ if(on(h.crem))add('ch.crem','','Compteur d\'eau remplissage','Index','TCpt','M-Bus','m³',h.crem.etat,'M-Bus');
+ if(on(h.cecs))add('ch.cecs','','Compteur d\'eau ECS','Index','TCpt','M-Bus','m³',h.cecs.etat,'M-Bus');
  h.gen.forEach(g=>{if(g.etat==='absent')return;const n=nomGen(r,g),k=g.id+'.',e=g.etat||'',o=g.opt;
   if(g.type==='chaudiere'){
    if(o.cmd)add(k+'cmd',n,'Chaudière','Commande','TC','Tout ou rien','',e);
@@ -129,6 +131,7 @@ function points(r,avecSup){
   if(on(c.sdep))add(k+'sd',n,'Sonde départ','Température','TM','Sonde','°C',c.sdep.etat);
   if(on(c.sret))add(k+'sr',n,'Sonde retour','Température','TM','Sonde','°C',c.sret.etat);
   if(c.type==='Plancher chauffant'&&on(c.surch))add(k+'su',n,'Thermostat de surchauffe','Défaut surchauffe','TA','Contact sec','',c.surch.etat);
+  if(on(c.cpt))add(k+'ce',n,'Compteur d\'énergie','Énergie','TCpt','Modbus','kWh',c.cpt.etat,'Modbus');
  });
  const U=ents(r);for(const p of r.plus)L.push({...p,circuit:U.find(u=>u.id===p.cid)?.nom||'',manuel:true});
  const out=L.map(p=>r.mod[p.key]?{...p,...r.mod[p.key],modifie:true}:p);
@@ -138,12 +141,12 @@ const compte=pts=>Object.keys(TYPES).map(t=>[t,pts.filter(p=>p.type===t).length]
 function doublons(r){const v=new Set(),d=new Set();for(const {nom} of ents(r)){const n=nom.toLowerCase();v.has(n)?d.add(nom):v.add(n)}return[...d]}
 function manques(r){const m=[],h=r.chauf,L=h.nom.trim()||'Chaufferie';
  const t=(e,n)=>{if(!e.etat)m.push(n)};
- t(h.pressostat,L+' : pressostat');t(h.capteur,L+' : capteur de pression');t(h.sext,L+' : sonde extérieure');t(h.regul,L+' : régulation');
+ t(h.pressostat,L+' : pressostat');t(h.capteur,L+' : capteur de pression');t(h.sext,L+' : sonde extérieure');t(h.crem,L+' : compteur d\'eau remplissage');t(h.cecs,L+' : compteur d\'eau ECS');t(h.regul,L+' : régulation');
  h.gen.forEach(g=>{if(g.etat==='absent')return;const n=nomGen(r,g)+' : ';if(!GEN[g.type].opts.some(([k])=>g.opt[k]))m.push(n+'aucune case cochée');if(g.opt.v2v&&!g.fdc)m.push(n+'fin de course de la vanne d\'isolement')});
  r.circuits.forEach((c,i)=>{const n=nomCirc(c,i)+' : ';if(!c.type)m.push(n+'type de circuit');
   if(c.pp===null&&c.pa===null)m.push(n+'pompes');t(c.v3v,n+'vanne 3 voies');
   if((c.v3v.etat==='present'||c.v3v.etat==='ajout')&&!c.v3v.cmd)m.push(n+'commande de la vanne');
-  t(c.sdep,n+'sonde départ');t(c.sret,n+'sonde retour');if(c.type==='Plancher chauffant')t(c.surch,n+'thermostat de surchauffe')});
+  t(c.sdep,n+'sonde départ');t(c.sret,n+'sonde retour');if(c.type==='Plancher chauffant')t(c.surch,n+'thermostat de surchauffe');t(c.cpt,n+'compteur d\'énergie')});
  return m}
 
 /* ---------- Composants ---------- */
@@ -188,6 +191,7 @@ function vSite(){$('#vue').innerHTML=`<div class="carte">${champ('Site','site')}
  <h2>Avancement</h2><div class="carte">${seg('statut',{cours:'En cours',fini:'Terminé'},'Avancement')}</div><button class="btn sup" data-a="supR">Supprimer ce relevé</button>`}
 function vChauf(){$('#vue').innerHTML=`<div class="carte">${champ('Nom du local','chauf.nom')}${zone('Remarque','chauf.rem')}</div>
  <h2>Généralités</h2><div class="carte">${element('Pressostat','chauf.pressostat')}${element('Capteur de pression d\'eau analogique','chauf.capteur')}${element('Sonde extérieure','chauf.sext')}</div>
+ <h2>Comptage</h2><div class="carte">${element('Compteur d\'eau remplissage (M-Bus)','chauf.crem')}${element('Compteur d\'eau consommation ECS (M-Bus)','chauf.cecs')}</div>
  <h2>Régulation en place</h2><div class="carte">${seg('chauf.regul.etat',ETATS,'Régulation')}<p></p>${champ('Marque','chauf.regul.marque')}${champ('Modèle','chauf.regul.modele')}${champ('Protocole','chauf.regul.protocole',{ph:'BACnet, Modbus...'})}
  <p class="doux">Entrées et sorties libres</p><div class="quatre">${[['DI','di'],['DO','do'],['AI','ai'],['AO','ao']].map(([l,k])=>champ(l,'chauf.regul.'+k,{mode:'numeric'})).join('')}</div>${remarque('chauf.regul.rem')}</div>`}
 const res=c=>{const p=(c.pp||0)+(c.pa||0);return[c.type||'Type à renseigner',c.pp===null&&c.pa===null?'pompes à relever':p+(p>1?' pompes':' pompe')].join(' · ')};
@@ -205,7 +209,7 @@ function vCircuit(i){const c=R.circuits[i],p='circuits.'+i+'.';tete(nomCirc(c,i)
  const v=c.v3v.etat==='present'||c.v3v.etat==='ajout'?`<p class="doux" style="margin:10px 0 6px">Commande de la vanne</p>${seg(p+'v3v.cmd',{'010':'0-10 V','3pts':'3 points'},'Commande de la vanne')}`:'';
  $('#vue').innerHTML=`<div class="carte">${champ('Nom du circuit',p+'nom',{ph:'Radiateurs aile nord'})}<label class="ch">Type<select data-b="${p}type" data-re="1"><option value="">À choisir</option>${CIRC.map(t=>`<option ${t===c.type?'selected':''}>${t}</option>`).join('')}</select></label></div>
  <div class="carte"><div class="el"><b>Pompes</b>${pas('Présentes',p+'pp')}${pas('À ajouter',p+'pa')}${remarque(p+'remP')}</div>
- ${element('Vanne 3 voies',p+'v3v',v)}${element('Sonde départ',p+'sdep')}${element('Sonde retour',p+'sret')}${c.type==='Plancher chauffant'?element('Thermostat de surchauffe',p+'surch'):''}</div>
+ ${element('Vanne 3 voies',p+'v3v',v)}${element('Sonde départ',p+'sdep')}${element('Sonde retour',p+'sret')}${c.type==='Plancher chauffant'?element('Thermostat de surchauffe',p+'surch'):''}${element('Compteur d\'énergie (Modbus)',p+'cpt')}</div>
  <div class="carte">${zone('Remarque sur le circuit',p+'rem')}</div>
  <button class="btn sec" data-a="dup" data-i="${i}">Dupliquer ce circuit</button><button class="btn sup" data-a="supC" data-i="${i}">Supprimer ce circuit</button>`}
 function vPoints(){const P=points(R),lieu=R.chauf.nom||'Chaufferie',g=new Map();
@@ -278,7 +282,7 @@ function faireXlsx(r){const P=points(r),S=`${OX}spreadsheetml/2006/main`,col=i=>
  const T=['Commune','Site','Local','Circuit ou générateur','Équipement','Point','Nom complet','Type','Signal','Unité','État équipement','Lecture / écriture','Protocole','Adresse','Seuil d\'alarme','Historisation','Remarque'],W=[18,26,16,26,24,22,58,8,14,9,17,18,14,14,16,15,34];
  const c=(ref,v,s)=>`<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${X(v)}</t></is></c>`;
  const lig=(n,vals,s)=>`<row r="${n}">${vals.map((v,i)=>c(col(i)+n,v,s)).join('')}</row>`;
- const rows=P.map((p,i)=>lig(i+2,[r.commune,r.site,r.chauf.nom||'Chaufferie',p.circuit,p.equip,p.point,p.nom,p.type,p.signal,p.unite,etatPt(p.etat),/^(TC|TR)$/.test(p.type)?'Écriture':'Lecture',r.chauf.regul.protocole,'','','',p.rem],2)).join('');
+ const rows=P.map((p,i)=>lig(i+2,[r.commune,r.site,r.chauf.nom||'Chaufferie',p.circuit,p.equip,p.point,p.nom,p.type,p.signal,p.unite,etatPt(p.etat),/^(TC|TR)$/.test(p.type)?'Écriture':'Lecture',p.proto||r.chauf.regul.protocole,'','','',p.rem],2)).join('');
  const fin=P.length+1,cols=w=>`<cols>${w.map((x,i)=>`<col min="${i+1}" max="${i+1}" width="${x}" customWidth="1"/>`).join('')}</cols>`;
  const f1=`<worksheet xmlns="${S}"><sheetViews><sheetView workbookViewId="0" tabSelected="1"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>${cols(W)}<sheetData>${lig(1,T,1)}${rows}</sheetData><autoFilter ref="A1:Q${fin}"/><pageSetup paperSize="8" orientation="landscape"/></worksheet>`;
  const num=(ref,f,v)=>`<c r="${ref}" s="2"><f>${f}</f><v>${v}</v></c>`,nT=Object.keys(TYPES).length,pl=`'Liste de points'!$H$2:$H$${Math.max(2,fin)}`;
@@ -293,7 +297,7 @@ function faireXlsx(r){const P=points(r),S=`${OX}spreadsheetml/2006/main`,col=i=>
  'xl/styles.xml':`<styleSheet xmlns="${S}"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF17313B"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>${bord}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`},
  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')}
 function lignesReleve(r){const h=r.chauf,L=h.nom.trim()||'Chaufferie',E=e=>ETATS[e]||'Non relevé',o=[];
- o.push(['Site',r.site,'',[r.commune,dfr(r.date)].filter(Boolean).join(', '),r.remSite],[L,'Local','','',h.rem],[L,'Pressostat',E(h.pressostat.etat),'',h.pressostat.rem],[L,'Capteur de pression d\'eau analogique',E(h.capteur.etat),'',h.capteur.rem],[L,'Sonde extérieure',E(h.sext.etat),'',h.sext.rem]);
+ o.push(['Site',r.site,'',[r.commune,dfr(r.date)].filter(Boolean).join(', '),r.remSite],[L,'Local','','',h.rem],[L,'Pressostat',E(h.pressostat.etat),'',h.pressostat.rem],[L,'Capteur de pression d\'eau analogique',E(h.capteur.etat),'',h.capteur.rem],[L,'Sonde extérieure',E(h.sext.etat),'',h.sext.rem],[L,'Compteur d\'eau remplissage',E(h.crem.etat),'M-Bus',h.crem.rem],[L,'Compteur d\'eau consommation ECS',E(h.cecs.etat),'M-Bus',h.cecs.rem]);
  const g=h.regul,es=[['DI',g.di],['DO',g.do],['AI',g.ai],['AO',g.ao]].filter(x=>x[1]!=='').map(x=>x.join(' ')).join(', ');
  o.push([L,'Régulation',E(g.etat),[g.marque,g.modele,g.protocole,es&&'E/S libres : '+es].filter(Boolean).join(', '),g.rem]);
  for(const x of h.gen){const n=nomGen(r,x),op=GEN[x.type].opts,vu=op.some(([k])=>x.opt[k]);o.push([n,GEN[x.type].lib,E(x.etat),[x.modele,x.kw&&x.kw+' kW'].filter(Boolean).join(', '),x.rem]);
@@ -301,7 +305,8 @@ function lignesReleve(r){const h=r.chauf,L=h.nom.trim()||'Chaufferie',E=e=>ETATS
  r.circuits.forEach((c,i)=>{const n=nomCirc(c,i);o.push([n,'Circuit','',c.type||'Type non relevé',c.rem]);
   if(c.pp===null&&c.pa===null)o.push([n,'Pompes','Non relevé','',c.remP]);else{if(c.pp||!c.pa)o.push([n,'Pompes',c.pp?'Présent':'Absent',c.pp?'Quantité : '+c.pp:'',c.remP]);if(c.pa)o.push([n,'Pompes','À ajouter','Quantité : '+c.pa,c.pp?'':c.remP])}
   const v=/present|ajout/.test(c.v3v.etat||'');o.push([n,'Vanne 3 voies',E(c.v3v.etat),v?'Commande : '+({'010':'0-10 V','3pts':'3 points'}[c.v3v.cmd]||'non relevée'):'',c.v3v.rem],[n,'Sonde départ',E(c.sdep.etat),'',c.sdep.rem],[n,'Sonde retour',E(c.sret.etat),'',c.sret.rem]);
-  if(c.type==='Plancher chauffant')o.push([n,'Thermostat de surchauffe',E(c.surch.etat),'',c.surch.rem])});
+  if(c.type==='Plancher chauffant')o.push([n,'Thermostat de surchauffe',E(c.surch.etat),'',c.surch.rem]);
+  o.push([n,'Compteur d\'énergie',E(c.cpt.etat),'Modbus',c.cpt.rem])});
  return o}
 
 /* ---------- Démarrage ---------- */
