@@ -89,11 +89,12 @@ const ON={oui:'Oui',non:'Non'},TM2={tor:'Tout ou rien',mod:'Modulant'};
 /* Éléments d'une CTA : [clé, libellé, précisions]. Précision : [clé, libellé, choix] ou [clé, libellé] pour une case. */
 const CTA=[['Ventilateurs',[['vs','Ventilateur de soufflage',[['vsv','Avec variateur']]],['vr','Ventilateur de reprise',[['vrv','Avec variateur']]]]],
  ['Filtres',[['fan','Filtre air neuf'],['fre','Filtre reprise'],['fso','Filtre soufflage']]],
- ['Registres et récupération',[['reg','Registre d\'air neuf',[['regc','Commande du registre',TM2],['regf','Fin de course',ON]]],['mel','Caisson de mélange'],['rec','Récupérateur',[['rect','Type de récupérateur',{roue:'Roue',plaques:'Plaques'}]]]]],
+ ['Registres et récupération',[['reg','Registre d\'air neuf',[['regc','Commande du registre',TM2],['regf','Fin de course',ON]]],['mel','Caisson de mélange'],['rec','Récupérateur',[['rect','Type de récupérateur',{roue:'Roue',plaques:'Plaques'}],['recr','Commande de la roue',{tc:'TC (marche/arrêt)',tr:'TR (vitesse)'},o=>o.rect==='roue']]]]],
  ['Batteries',[['bc','Batterie chaude à eau',[['bca','Avec thermostat antigel'],['bcp','Avec pompe']]],['be','Batterie électrique',[['bec','Commande de la batterie',TM2],['bes','Avec thermostat de surchauffe']]],['bf','Batterie froide']]],
  ['Sondes de température',[['tso','Sonde soufflage'],['tre','Sonde reprise'],['tan','Sonde air neuf'],['trj','Sonde rejet'],['tam','Sonde ambiance']]],
  ['Pression et qualité d\'air',[['pso','Sonde de pression soufflage'],['pre','Sonde de pression reprise'],['co2','Sonde CO2'],['hum','Sonde humidité']]],
  ['Sécurité et comptage',[['inc','Arrêt incendie'],['cpt','Compteur d\'énergie (Modbus)']]]];
+const precis=(ss,o)=>(ss||[]).filter(x=>!x[3]||x[3](o));
 const CTAO=CTA.flatMap(g=>g[1]);
 const nvReleve=d=>({id:uid(),...d,statut:'cours',remSite:'',locaux:[nvLocal('chauf')],mod:{},sup:[],plus:[]});
 
@@ -130,7 +131,7 @@ function ptsCta(L,u,add){if(u.etat==='absent')return;const n=nomCta(L,u),k=u.id+
  for(const [z,q] of [['fan','Filtre air neuf'],['fre','Filtre reprise'],['fso','Filtre soufflage']])if(o[z])P(z,q,'Encrassement filtre','TA','Contact sec');
  if(o.reg){const q='Registre d\'air neuf';o.regc==='tor'?P('regc',q,'Commande','TC','Tout ou rien'):P('regc',q,'Commande','TR',o.regc?'Modulant':'À préciser','%');if(o.regf==='oui')P('regf',q,'Fin de course','TS','Contact sec')}
  if(o.mel)P('mel','Caisson de mélange','Commande','TR','Modulant','%');
- if(o.rec){const q='Récupérateur';if(o.rect==='roue'){P('recc',q,'Commande','TC','Tout ou rien');P('recm',q,'Retour de marche','TS','Contact sec')}else if(o.rect==='plaques')P('recb',q,'Commande bypass','TR','Modulant','%')}
+ if(o.rec){const q='Récupérateur';if(o.rect==='roue'){o.recr==='tr'?P('recc',q,'Vitesse','TR','Modulant','%'):P('recc',q,'Commande','TC',o.recr?'Tout ou rien':'À préciser');P('recm',q,'Retour de marche','TS','Contact sec')}else if(o.rect==='plaques')P('recb',q,'Commande bypass','TR','Modulant','%')}
  if(o.bc){P('bcv','Batterie chaude','Commande vanne','TR','Modulant','%');if(o.bca)P('bca','Batterie chaude','Défaut antigel','TA','Contact sec');if(o.bcp){P('bcc','Pompe batterie chaude','Commande','TC','Tout ou rien');P('bcm','Pompe batterie chaude','Retour de marche','TS','Contact sec')}}
  if(o.be){o.bec==='tor'?P('bec','Batterie électrique','Commande','TC','Tout ou rien'):P('bec','Batterie électrique','Commande','TR',o.bec?'Modulant':'À préciser','%');if(o.bes)P('bes','Batterie électrique','Défaut surchauffe','TA','Contact sec')}
  if(o.bf)P('bf','Batterie froide','Commande vanne','TR','Modulant','%');
@@ -185,7 +186,7 @@ function doublons(r,L){const v=new Set(),d=new Set();for(const nom of L?equips(L
 function manques(r){const m=[];for(const h of r.locaux){const L=nomLoc(h),t=(e,n)=>{if(!e.etat)m.push(L+' : '+n)},a=x=>m.push(L+' : '+x);
  t(h.regul,'régulation');
  if(h.type==='cta'){if(!h.units.length)a('aucune CTA saisie');h.units.forEach(u=>{if(u.etat==='absent')return;const n=nomCta(h,u)+', ';if(!CTAO.some(([k])=>u.opt[k]))a(n+'aucune case cochée');
-  for(const [k,,ss] of CTAO)if(u.opt[k])for(const [sk,sl,ch] of ss||[])if(ch&&!u.opt[sk])a(n+sl.toLowerCase()+(sk==='regf'?' du registre':''))});continue}
+  for(const [k,,ss] of CTAO)if(u.opt[k])for(const [sk,sl,ch] of precis(ss,u.opt))if(ch&&!u.opt[sk])a(n+sl.toLowerCase()+(sk==='regf'?' du registre':''))});continue}
  t(h.pressostat,'pressostat');t(h.capteur,'capteur de pression');t(h.sext,'sonde extérieure');t(h.crem,'compteur d\'eau remplissage');t(h.cecs,'compteur d\'eau ECS');
  h.gen.forEach(g=>{if(g.etat==='absent')return;const n=nomGen(h,g)+', ';if(!GEN[g.type].opts.some(([k])=>g.opt[k]))a(n+'aucune case cochée');if(g.opt.v2v&&!g.fdc)a(n+'fin de course de la vanne d\'isolement')});
  h.circuits.forEach((c,i)=>{const n=nomCirc(c,i)+', ';if(!c.type)a(n+'type de circuit');t(c.pompe,n+'pompe');if(on(c.pompe)&&!c.pompe.type)a(n+'pompe simple ou double');
@@ -280,7 +281,7 @@ function vGen(){const g=CX.E.e,p=CX.p;
  <div class="carte">${zone('Remarque',p+'rem')}</div>`+fin('Supprimer ce générateur')}
 function vCta(){const u=CX.E.e,p=CX.p;
  $('#vue').innerHTML=`<div class="carte">${champ('Nom de la CTA',p+'nom',{ph:CX.E.nom})}${champ('Marque et modèle',p+'modele')}${seg(p+'etat',{present:'Présent',ajout:'À ajouter'},'État')}</div>`+
- CTA.map(([t,l])=>`<h2>${t}</h2><div class="carte">${l.map(([k,lib,ss])=>coche(lib,p+'opt.'+k,u.opt[k]&&ss?`<div class="prec">${ss.map(([sk,sl,ch])=>ch?quest(sl,p+'opt.'+sk,ch):coche(sl,p+'opt.'+sk)).join('')}</div>`:'')).join('')}</div>`).join('')+
+ CTA.map(([t,l])=>`<h2>${t}</h2><div class="carte">${l.map(([k,lib,ss])=>coche(lib,p+'opt.'+k,u.opt[k]&&ss?`<div class="prec">${precis(ss,u.opt).map(([sk,sl,ch])=>ch?quest(sl,p+'opt.'+sk,ch):coche(sl,p+'opt.'+sk)).join('')}</div>`:'')).join('')}</div>`).join('')+
  `<h2>Remarque</h2><div class="carte">${zone('Remarque sur la CTA',p+'rem')}</div>`+fin('Supprimer cette CTA')}
 function vCircuit(){const c=CX.E.e,p=CX.p,ecs=c.type==='ECS';
  const v=c.v3v.etat==='present'||c.v3v.etat==='ajout'?`<p class="doux" style="margin:10px 0 6px">Commande de la vanne</p>${seg(p+'v3v.cmd',{'010':'0-10 V','3pts':'3 points'},'Commande de la vanne')}`:'';
@@ -381,7 +382,7 @@ function lignesReleve(r){const E=e=>ETATS[e]||'Non relevé',o=[];
  const g=h.regul,es=[['DI',g.di],['DO',g.do],['AI',g.ai],['AO',g.ao]].filter(x=>x[1]!=='').map(x=>x.join(' ')).join(', ');
  S('Régulation',g,[g.marque,g.modele,g.protocole,es&&'E/S libres : '+es].filter(Boolean).join(', '));
  if(h.type==='cta'){for(const u of h.units){const n=nomCta(h,u),vu=CTAO.some(([k])=>u.opt[k]);A(n,'CTA',E(u.etat),u.modele,u.rem);
-  for(const [k,l,ss] of CTAO)A(n,l,u.opt[k]?E(u.etat):vu?'Absent':'Non relevé',u.opt[k]?(ss||[]).map(([sk,sl,ch])=>ch?sl+' : '+(ch[u.opt[sk]]||'non relevé').toLowerCase():sl.replace(/^Avec (.)/,(_,c)=>c.toUpperCase())+' : '+(u.opt[sk]?'oui':'non')).join(', '):'','')}continue}
+  for(const [k,l,ss] of CTAO)A(n,l,u.opt[k]?E(u.etat):vu?'Absent':'Non relevé',u.opt[k]?precis(ss,u.opt).map(([sk,sl,ch])=>ch?sl+' : '+(sk==='recr'?ch[u.opt[sk]]||'non relevé':(ch[u.opt[sk]]||'non relevé').toLowerCase()):sl.replace(/^Avec (.)/,(_,c)=>c.toUpperCase())+' : '+(u.opt[sk]?'oui':'non')).join(', '):'','')}continue}
  for(const x of h.gen){const n=nomGen(h,x),op=GEN[x.type].opts,vu=op.some(([k])=>x.opt[k]);A(n,GEN[x.type].lib,E(x.etat),[x.modele,x.kw&&x.kw+' kW'].filter(Boolean).join(', '),x.rem);
   for(const [k,l] of op)A(n,l,x.opt[k]?E(x.etat):vu?'Absent':'Non relevé',k==='v2v'&&x.opt.v2v?'Fin de course : '+(x.fdc||'non relevé'):'','')}
  h.circuits.forEach((c,i)=>{const n=nomCirc(c,i),C=(l,e,d='')=>A(n,l,E(e.etat),d,e.rem);A(n,'Circuit','',c.type||'Type non relevé',c.rem);
