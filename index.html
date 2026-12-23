@@ -103,7 +103,7 @@ const AUT={zone:{lib:'Zone',menu:'Sondes d\'ambiance d\'une zone',nb:'Nombre de 
  aero:{lib:'Aérothermes',menu:'Aérothermes',nb:'Nombre d\'aérothermes dans la zone',un:['aérotherme','aérothermes'],opts:[['cmd','Commande de la zone'],['sou','Soufflage 0-10 V'],['pla','Sonde plafond'],['amb','Sonde d\'ambiance'],['co2','Sonde CO2']],mod:1,req:1},
  ext:{lib:'Extracteur',menu:'Extracteur',nb:'Nombre d\'extracteurs',un:['extracteur','extracteurs'],opts:[],mod:1},
  gf:{lib:'Groupe froid',menu:'Groupe froid',opts:[['cmd','Commande'],['def','Défaut'],['bus','Communication Modbus']],mod:1,req:1}};
-const nvAutre=t=>({id:uid(),type:t,nom:'',nb:'1',modele:'',etat:'present',rem:'',opt:{vitc:'tc',thc:'so',zs:'so'},...(t==='aero'?{alim:'10A 2P+T'}:{})}),qte=e=>Math.min(999,Math.max(1,parseInt(e.nb)||1));
+const nvAutre=t=>({id:uid(),type:t,nom:'',nb:'1',modele:'',etat:'present',rem:'',opt:{vitc:'tc',thc:'so',zs:t==='aero'?'o':'so'},...(t==='aero'?{alim:'10A 2P+T'}:{})}),qte=e=>Math.min(999,Math.max(1,parseInt(e.nb)||1));
 const nvCta=()=>({id:uid(),nom:'',modele:'',etat:'present',rem:'',opt:{}});
 const ON={oui:'Oui',non:'Non'},TM2={tor:'Tout ou rien',mod:'Modulant'};
 /* Éléments d'une CTA : [clé, libellé, précisions]. Précision : [clé, libellé, choix] ou [clé, libellé] pour une case. */
@@ -126,7 +126,7 @@ function sauver(){try{R.maj=Date.now();localStorage.setItem(PFX+R.id,JSON.string
 const sansCarte=t=>t.replace(/ avec carte Modbus RTU$/i,'');
 function migrer(r){for(const L of r.locaux||[])for(const u of L.units||[])if(u.opt.cptr)u.opt.cptr=sansCarte(u.opt.cptr);
  if(!r.locaux){r.locaux=[{...r.chauf,id:'ch',type:'chauf',circuits:r.circuits}];delete r.chauf;delete r.circuits;r.plus.forEach(p=>{if(!p.cid)p.cid='ch'})}
- for(const L of r.locaux){L.autres??=[];L.ecran??={...el(),taille:null};L.autres.forEach(u=>{u.opt.vitc??='tc';u.opt.zs??='autre';u.opt.thc??=u.opt.th?'sub':'so'});if(L.type==='chauf'){L.pot??={...el(),ref:''};for(const k of['crem','cecs']){L[k]??=el();L[k].ref??=''}}}
+ for(const L of r.locaux){L.autres??=[];L.ecran??={...el(),taille:null};L.autres.forEach(u=>{if(u.type==='aero'&&!u.opt.amb)u.opt.zs='o';u.opt.vitc??='tc';u.opt.zs??='autre';u.opt.thc??=u.opt.th?'sub':'so'});if(L.type==='chauf'){L.pot??={...el(),ref:''};for(const k of['crem','cecs']){L[k]??=el();L[k].ref??=''}}}
  for(const L of r.locaux)if(L.type==='chauf'){for(const k of['sext','crem','cecs'])L[k]??=el();L.circuits.forEach(c=>{c.cpt??=el();c.cpt.ref=sansCarte(c.cpt.ref||'');c.cpt.carte??=null;c.ecs??=nvEcs();c.ecs.skid??=el();c.ecs.skid.ref??='';c.ecs.pbou.ref??='';if(!c.pompe){c.pompe=c.type==='ECS'&&c.ecs.pompe||{...el(),type:null};
    if(!c.pompe.etat&&((c.pp??null)!==null||(c.pa??null)!==null)){const n=(c.pp||0)+(c.pa||0),q=c.pompe;q.etat=c.pp?'present':c.pa?'ajout':'absent';q.type=n?(n>1?'double':'simple'):null;q.rem=[c.remP,(c.pp&&c.pa)||n>2?`Saisie d'origine : ${c.pp||0} présente(s), ${c.pa||0} à ajouter`:''].filter(Boolean).join('. ')}
    delete c.ecs.pompe;delete c.pp;delete c.pa;delete c.remP}});L.circuits.forEach(c=>c.pompe.ref??='');L.gen=L.gen.map((g,i)=>({...nvGen('chaudiere'),id:'g'+i+r.id,...g}))}
@@ -348,7 +348,7 @@ function vGen(){const g=CX.E.e,p=CX.p;
 const obsAero=u=>{const q=qte(u),a=u.alim.trim();return`1 zone de ${nb(q,'aérotherme','aérothermes')}`+(a?`, ${nb(q,'alimentation','alimentations')} ${a}`:'')};
 function vAutre(){const u=CX.E.e,p=CX.p,d=AUT[u.type];
  $('#vue').innerHTML=`<div class="carte">${champ(u.type==='zone'?'Nom de la zone':'Nom ou zone',p+'nom',{ph:CX.E.nom})}${d.nb?champ(d.nb,p+'nb',{mode:'numeric'}):''}${u.type==='zone'?champSel('Modèle de sonde',p+'opt.zs',ZS):''}${u.type==='aero'?champ('Alimentation de chaque aérotherme',p+'alim',{ph:'10A 2P+T'}):''}${d.mod?champ('Marque et modèle',p+'modele'):''}${seg(p+'etat',{present:'Présent',ajout:'À ajouter'},'État')}</div>`+
- (d.opts.length&&(u.type!=='zone'||u.opt.zs==='autre')?`<h2>Éléments présents</h2><div class="carte">${d.opts.map(([k,l])=>coche(l,p+'opt.'+k,k==='vit'&&u.opt.vit?quest('Commande de la vitesse',p+'opt.vitc',{tc:'3 TC',tr:'1 TR'}):k==='th'&&u.opt.th?champSel('Modèle',p+'opt.thc',THC):k==='amb'&&u.opt.amb?champSel('Modèle de sonde',p+'opt.zs',ZS):'')).join('')}</div>`:'')+(u.type==='ext'?'<p class="doux">Chaque extracteur crée 1 TC et 1 TS.</p>':'')+
+ (d.opts.length&&(u.type!=='zone'||u.opt.zs==='autre')?`<h2>Éléments présents</h2><div class="carte">${d.opts.map(([k,l])=>coche(l,p+'opt.'+k,k==='vit'&&u.opt.vit?quest('Commande de la vitesse',p+'opt.vitc',{tc:'3 TC',tr:'1 TR'}):k==='th'&&u.opt.th?champSel('Modèle',p+'opt.thc',THC):k==='amb'&&u.opt.amb?champSel('Modèle de sonde',p+'opt.zs',ZS)+`<div class="prec">${coche('Avec protection',p+'opt.prot')}</div>`:'')).join('')}</div>`:'')+(u.type==='ext'?'<p class="doux">Chaque extracteur crée 1 TC et 1 TS.</p>':'')+
  `<div class="carte">${zone('Remarque',p+'rem')}</div>`+fin('Supprimer cet équipement')}
 function vCta(){const u=CX.E.e,p=CX.p;
  $('#vue').innerHTML=`<div class="carte">${champ('Nom de la CTA',p+'nom',{ph:CX.E.nom})}${champ('Marque et modèle',p+'modele')}${seg(p+'etat',{present:'Présent',ajout:'À ajouter'},'État')}</div>`+
@@ -490,7 +490,7 @@ function lignesLocal(r,h,P){const o=[],tbl=t=>/cf\s*echo/i.test(t||'')&&'Table d
   if(arr==='autres'&&indiv(e)){appareils(h,e).forEach((m,i)=>{o.push({t:m,obs:J(!m.toLowerCase().includes(AUT[e.type].lib.toLowerCase())&&AUT[e.type].lib,e.etat==='ajout'&&'à ajouter',e.modele,e.rem)});
     if(e.opt.th&&e.opt.thc==='sub')o.push({n:'Thermostat ambiance',bus:'SUBNET'});L.filter(p=>p.manuel?!i:p.circuit===m).forEach(p=>ligne(p,!p.manuel&&/^th(_|$)/.test(suf(p))&&obsAll(e.opt.thc),e.etat==='ajout'));o.push(null)});continue}
   if(arr==='autres'){const d=AUT[e.type];o.push({t:nom,obs:J(e.type==='aero'?obsAero(e):d.nb&&nb(qte(e),...d.un),e.etat==='ajout'&&'à ajouter',e.modele,e.rem)});
-   L.forEach(p=>ligne(p,e.type==='aero'&&!p.manuel&&suf(p)==='a'&&obsAll(e.opt.zs),e.etat==='ajout'));
+   L.forEach(p=>ligne(p,e.type==='aero'&&!p.manuel&&suf(p)==='a'&&J(obsAll(e.opt.zs),e.opt.prot&&'avec protection'),e.etat==='ajout'));
    if(e.type==='gf'&&e.opt.bus)o.push({n:'Communication groupe froid',bus:'MODBUS'});o.push(null);continue}
   if(arr==='circuits'){const x=e.ecs,q=e.pompe;o.push({t:/^(circuit|production|départ)/i.test(nom)?nom:'Circuit '+nom,obs:J(on(q)&&q.ref,q.rem,e.rem)});
    const M={vo:e.v3v,v:e.v3v,sd:e.sdep,sr:e.sret,su:e.surch,ce:{rem:J(e.cpt.ref,obsCarte(e.cpt.carte),tbl(e.cpt.ref),e.cpt.rem)},sbal:x.sbal,sprod:x.sprod,pbouc:x.pbou,sbou:x.sbou},ecs=e.type==='ECS';
@@ -577,7 +577,7 @@ function lignesReleve(r){const E=e=>ETATS[e]||'Non relevé',o=[];
  const g=h.regul,es=[['DI',g.di],['DO',g.do],['AI',g.ai],['AO',g.ao]].filter(x=>x[1]!=='').map(x=>x.join(' ')).join(', ');
  S('Régulation',g,[g.marque,g.modele,g.protocole,es&&'E/S libres : '+es].filter(Boolean).join(', '));
  for(const u of h.autres){const n=nomAut(h,u),d=AUT[u.type],vu=!d.req||d.opts.some(([k])=>u.opt[k]);A(n,d.lib,E(u.etat),[d.nb&&'Quantité : '+qte(u),u.type==='zone'&&ZS[u.opt.zs],u.type==='aero'&&u.alim.trim()&&'Alimentation : '+u.alim.trim(),u.modele].filter(Boolean).join(', '),u.rem);
-  if(u.type!=='zone'||u.opt.zs==='autre')for(const [k,l] of d.opts)A(n,l,u.opt[k]?E(u.etat):vu?'Absent':'Non relevé',k==='vit'&&u.opt.vit?(u.opt.vitc==='tr'?'1 TR':'3 TC')+(qte(u)>1?' par appareil':''):k==='th'&&u.opt.th?THC[u.opt.thc]:k==='amb'&&u.opt.amb?ZS[u.opt.zs]:'','')}
+  if(u.type!=='zone'||u.opt.zs==='autre')for(const [k,l] of d.opts)A(n,l,u.opt[k]?E(u.etat):vu?'Absent':'Non relevé',k==='vit'&&u.opt.vit?(u.opt.vitc==='tr'?'1 TR':'3 TC')+(qte(u)>1?' par appareil':''):k==='th'&&u.opt.th?THC[u.opt.thc]:k==='amb'&&u.opt.amb?ZS[u.opt.zs]+(u.opt.prot?', avec protection':''):'','')}
  if(h.type==='autre')continue;
  if(h.type==='cta'){for(const u of h.units){const n=nomCta(h,u),vu=CTAO.some(([k])=>u.opt[k]);A(n,'CTA',E(u.etat),u.modele,u.rem);
   for(const [k,l,ss] of CTAO)A(n,l,u.opt[k]?E(u.etat):vu?'Absent':'Non relevé',u.opt[k]?precis(ss,u.opt).map(([sk,sl,ch])=>ch?sl+' : '+(ch==='ref'?u.opt[sk]||'non relevée':sk==='recr'?ch[u.opt[sk]]||'non relevé':(ch[u.opt[sk]]||'non relevé').toLowerCase()):sl.replace(/^Avec (.)/,(_,c)=>c.toUpperCase())+' : '+(u.opt[sk]?'oui':'non')).join(', '):'','')}continue}
