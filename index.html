@@ -429,11 +429,11 @@ function libelle(p){const e=p.equip,t=p.point;if(p.manuel||p.modifie||!e)return[
  if(t==='Encrassement filtre')return'Encrassement '+minus(e);if(t==='Arrêt incendie')return t;if(t==='Déclenchement')return e;if(e==='Pot à boue')return'État pot à boue';if(e==='Sonde ambiance'&&t!=='Température')return t==='Humidité'?'Sonde humidité ambiance':(p.type==='TR'?'TR ':'')+t+' sonde ambiance';
  if(p.type==='TM'||p.type==='TCpt')return e;
  return p.type==='TA'?e+' : '+minus(t):e+' '+minus(t)}
-/* Table Modbus du Rubis Evo (régulateur Navistem W3100), relevée dans la notice Atlantic, pages 72 à 81.
+/* Table Modbus du Rubis Evo (régulateur Navistem W3100), contrôlée avec la notice Atlantic 00U07081060_D (2023), pages 40 et 72 à 86.
    [adresse, désignation, accès, format, unité, valeurs, type GTB proposé] */
 const RUBIS=(()=>{const T=[],L='Lecture',E='Lecture / écriture',a=(...x)=>T.push(x),t=x=>T.push([x]);
  t('Fonctionnement');a(1001,'Consigne en cours',L,'U16','1/100 °C','','TM');a(1002,'Mode turbo',L,'U8','','0 arrêt, 1 marche','');a(1003,'Mode économie',L,'U8','','0 normal, 1 éco, 2 mini','');
- t('Pompes');for(let i=0;i<4;i++){const b=1010+4*i,p='Pompe P'+(i+1);a(b,p+' : état',L,'U8','','0 non configuré, 1 arrêt, 2 marche, 3 erreur, 4 suspendu','TS');a(b+1,p+' : vitesse',L,'U8','%','','TM');a(b+2,p+' : compteur horaire, mot fort',L,'U32','h','Lire les 2 registres en une seule trame','TCpt');a(b+3,p+' : compteur horaire, mot faible',L,'U32','h','Voir registre précédent','')}
+ t('Pompes');for(let i=0;i<4;i++){const b=1010+4*i,p='Pompe P'+(i+1)+['primaire haute','primaire basse','secondaire haute','secondaire basse'].map(x=>' ('+x+')')[i];a(b,p+' : état',L,'U8','','0 non configuré, 1 arrêt, 2 marche, 3 erreur, 4 suspendu','TS');a(b+1,p+' : vitesse',L,'U8','%','','TM');a(b+2,p+' : compteur horaire, mot fort',L,'U32','h','Lire les 2 registres en une seule trame','TCpt');a(b+3,p+' : compteur horaire, mot faible',L,'U32','h','Voir registre précédent','')}
  t('Sondes de température');['ECS','ballon haut','ballon milieu','ballon bas','ballon (surveillance)','entrée primaire','sortie primaire','entrée secondaire','bouclage','surveillance 1','surveillance 2','surveillance 3','production ou départ duplex'].forEach((n,i)=>{a(1050+2*i,'Sonde '+n+' : état',L,'S8','','-2 court-circuit, -1 circuit ouvert, 0 non configurée, 1 OK','');a(1051+2*i,'Sonde '+n+' : température',L,'S16','1/100 °C','','TM')});
  t('Vanne, entrées et sorties');a(1080,'Vanne 3 voies : état',L,'U8','','0 OK, 1 erreur, 2 suspendu','TA');a(1081,'Vanne 3 voies : position',L,'U8','%','','TM');a(1092,'Pressostat chaudière : état',L,'U8','','0 invalide, 1 valide','');a(1093,'Pressostat chaudière : valeur',L,'S16','Non précisée','','');
  for(const [b,n] of [[1100,'Entrée 1'],[1101,'Entrée 2'],[1110,'Sortie 1'],[1111,'Sortie 2']])a(b,n+' : état',L,'U8','','0 ouvert, 1 fermé','');
@@ -507,10 +507,11 @@ function faireXlsx(r){const P=points(r),S=`${OX}spreadsheetml/2006/main`,col=i=>
  const RB=rubisDe(r);
  if(RB.length){const tx=o=>st({h:'left',z:11,...o}),hd=st({b:1,c:'0000FF',bg:'CCFFCC',b4:'tttt',w:1}),sec=st({z:11,b:1,h:'left',bg:'E7EDEF',b4:'tttt'}),ga=st({h:'left',b4:'tthh',w:1}),ce=st({b4:'tthh',w:1});
   const info=[['Table d\'échange Modbus : Atlantic Rubis Evo',tx({b:1,z:14,c:'0070C0'})],['Affaire : '+r.site,tx({b:1,c:'FF0000'})],...RB.map(x=>[nomLoc(x.h)+' : '+x.n+(x.c.ecs.skid.etat==='ajout'?' (à ajouter)':''),tx({})]),
-   ['Modbus RTU sur RS485, régulateur Navistem W3100. Lecture : fonction 03 ou 04. Écriture : 06 (un registre) ou 16 (plusieurs).',tx({})],
-   ['Adresse esclave 1 dans les exemples de la notice. Vitesse, parité et bits de stop : à relever sur le régulateur.',tx({})],
-   ['Valeurs sur 32 bits : la notice impose une inversion des mots. À tester sur le compteur horaire P1 (registres 1012 et 1013).',tx({})],
-   ['Source : notice d\'installation Atlantic Rubis Evo, pages 72 à 81, lue sur une copie en ligne. À contrôler avec la notice livrée avec l\'appareil.',tx({i:1})]];
+   ['Régulateur Navistem W3100, esclave Modbus RTU (RS485) ou Modbus IP. Lecture : fonction 03 ou 04. Écriture : 06 (un registre) ou 16 (plusieurs).',tx({})],
+   ['Réglages RTU par défaut : adresse 1, 19200 bauds, sans parité, 1 bit de stop. Bornes B (-) et A (+).',tx({})],
+   ['Réglages IP par défaut : adresse 192.168.0.2, port 502, adresse Modbus 1. À vérifier sur le régulateur, ils sont modifiables.',tx({})],
+   ['Valeurs sur 32 bits : mot fort en premier (1012), mot faible ensuite (1013). Si la valeur lue est aberrante, activer l\'inversion de mots dans l\'automate.',tx({})],
+   ['Source : notice Atlantic Rubis Evo 00U07081060_D, édition 2023, pages 40 et 72 à 86.',tx({i:1})]];
   const X0=info.map(([v,q],i)=>rang(i+1,[cel('A'+(i+1),v,q)])),d=info.length+2;
   X0.push(rang(d,['Adresse (déc.)','Adresse (hexa)','Désignation','Accès','Format','Unité','Valeurs','Type GTB proposé'].map((x,i)=>cel(col(i)+d,x,hd)),30));
   RUBIS.forEach((v,i)=>{const n=d+1+i;X0.push(rang(n,v.length===1?[0,1,2,3,4,5,6,7].map(j=>cel(col(j)+n,j?'':v[0],sec)):[v[0],'0x'+v[0].toString(16).toUpperCase().padStart(4,'0'),...v.slice(1)].map((x,j)=>cel(col(j)+n,x,j===2||j===6?ga:ce))))});
