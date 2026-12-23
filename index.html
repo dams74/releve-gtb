@@ -137,7 +137,7 @@ function ecrire(p,v){if(verrou()&&p!=='statut')return false;const k=p.split('.')
 /* ---------- Références connues (pompes, skids) ---------- */
 const REFS={simple:['Grundfos Alpha 2'],
  double:['Grundfos Magna 3 D 32-60','Grundfos Magna 3 D 32-80','Grundfos Magna 3 D 32-100','Grundfos Magna 3 D 40-80 F','Grundfos Magna 3 D 40-100 F','Grundfos Magna 3 D 40-120 F','Grundfos Magna 3 D 50-100 F','Grundfos Magna 3 D 65-80 F'],
- skid:['Atlantic'],pot:['Magnet Evo 04']};
+ skid:['Atlantic Rubis Evo'],pot:['Magnet Evo 04']};
 const CLR='releve-gtb:refs',net=t=>t.toLowerCase().replace(/[^a-z0-9]/g,'');
 function mesRefs(){try{return{simple:[],double:[],skid:[],pot:[],...JSON.parse(localStorage.getItem(CLR)||'{}')}}catch(e){return{simple:[],double:[],skid:[],pot:[]}}}
 const majRefs=m=>{try{localStorage.setItem(CLR,JSON.stringify(m))}catch(e){alerte('La référence n\'a pas pu être retenue pour les prochains relevés.')}};
