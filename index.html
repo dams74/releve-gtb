@@ -45,6 +45,7 @@ label.ch input,label.ch select,label.ch textarea,.rem input{display:block;width:
 .coche{display:flex;align-items:center;gap:14px;min-height:48px;cursor:pointer}.coche input{width:28px;height:28px;margin:0;flex:none;accent-color:var(--ok)}
 .sous{display:flex;gap:4px;margin:0 0 14px;border-bottom:1px solid var(--trait)}.sous a{flex:1;text-align:center;padding:13px 4px 10px;color:var(--doux);text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-1px}.sous a[aria-current]{color:var(--action);border-color:var(--action);font-weight:700}
 .prec{margin-left:42px}.prec .el{border:0;padding:0}.prec .coche input{width:24px;height:24px}
+.plb{margin-top:8px}.plb .el{border:0;padding:0}.plb .coche input{width:24px;height:24px}
 .rap{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.rap button{min-height:48px;padding:8px 14px;border:1px solid var(--trait);border-radius:24px;background:var(--fond);font-size:15px}.rap button[aria-pressed=true]{background:var(--action);border-color:var(--action);color:var(--suraction);font-weight:600}
 .props div{display:flex;border:1px solid var(--trait);border-top:0;background:var(--fond)}.props div:first-child{border-top:1px solid var(--trait)}.props:not(:empty){margin:-6px 0 12px;max-height:264px;overflow:auto}.props button{flex:1;text-align:left;min-height:48px;padding:8px 12px;border:0;background:none}.props .oub{flex:none;width:48px;text-align:center;color:var(--err)}.ref{margin-top:12px}
 .verrou{border:1px solid var(--ajout);border-radius:10px;padding:12px 14px;background:var(--carte)}.verrou a{color:var(--action)}
@@ -80,7 +81,7 @@ const TYPES={TM:'Télémesure',TS:'Télésignalisation',TA:'Téléalarme',TC:'T�
 const CIRC=['Radiateurs','Plancher chauffant','CTA','Aérothermes','ECS','Autre'];
 const el=()=>({etat:null,rem:''});
 const nvEcs=()=>({ballon:el(),skid:{...el(),ref:''},sbal:el(),sprod:el(),pbou:{...el(),ref:''},sbou:el()});
-const nvCircuit=()=>({id:uid(),nom:'',type:'',pompe:{...el(),type:null,ref:''},v3v:{...el(),cmd:null},sdep:el(),sret:el(),surch:el(),cpt:{...el(),ref:'',carte:null},ecs:nvEcs(),rem:''});
+const nvCircuit=()=>({id:uid(),nom:'',type:'',pompe:{...el(),type:null,ref:''},v3v:{...el(),cmd:null,vanne:1},sdep:el(),sret:el(),surch:el(),cpt:{...el(),ref:'',carte:null},ecs:nvEcs(),rem:''});
 const GEN={chaudiere:{lib:'Chaudière',opts:[['cmd','Commande chaudière'],['cons','Consigne chaudière'],['def','Défaut chaudière'],['rec','Pompe de recyclage'],['v2v','Vanne 2 voies d\'isolement']]},
  rcu:{lib:'RCU',opts:[['sdep','Sonde départ'],['sret','Sonde retour'],['skid','Défaut skid chauffage']]}};
 const nvGen=t=>({id:uid(),type:t,nom:'',modele:'',kw:'',etat:'present',rem:'',opt:{},fdc:null,refRec:''});
@@ -113,7 +114,7 @@ const CTA=[['Ventilateurs',[['vs','Ventilateur de soufflage',[['vsv','Avec varia
  ['Batteries',[['bc','Batterie chaude à eau',[['bca','Avec thermostat antigel'],['bcp','Avec pompe'],['bcpr','Référence de la pompe','ref',o=>o.bcp]]],['be','Batterie électrique',[['bec','Commande de la batterie',TM2],['bes','Avec thermostat de surchauffe']]],['bf','Batterie froide']]],
  ['Sondes de température',[['tso','Sonde soufflage'],['tre','Sonde reprise'],['tan','Sonde air neuf'],['trj','Sonde rejet'],['tam','Sonde ambiance']]],
  ['Pression et qualité d\'air',[['pso','Sonde de pression soufflage'],['pre','Sonde de pression reprise'],['co2','Sonde CO2'],['hum','Sonde humidité']]],
- ['Sécurité et comptage',[['cfs','Clapet coupe-feu soufflage'],['cfr','Clapet coupe-feu reprise'],['inc','Arrêt incendie'],['cpt','Compteur d\'énergie (Modbus)',[['cptr','Marque et modèle du compteur','ref',null,'energie'],['cptc','Carte de communication Modbus',CARTE]]]]]];
+ ['Sécurité et comptage',[['cfs','Clapet coupe-feu soufflage'],['cfr','Clapet coupe-feu reprise'],['inc','Arrêt incendie'],['cpt','Compteur d\'énergie (Modbus)',[['cptr','Marque et modèle du compteur','ref',null,'energie'],['cptc','Carte de communication Modbus',CARTE],['cptp','Fourni par le lot plomberie']]]]]];
 const precis=(ss,o)=>(ss||[]).filter(x=>!x[3]||x[3](o));
 const CTAO=CTA.flatMap(g=>g[1]);
 const nvReleve=d=>({id:uid(),...d,statut:'cours',remSite:'',locaux:[nvLocal('chauf')],mod:{},sup:[],plus:[]});
@@ -123,14 +124,18 @@ let R=null;
 function alerte(t){const a=$('#alerte');a.textContent=t||'';a.hidden=!t}
 function sauver(){try{R.maj=Date.now();localStorage.setItem(PFX+R.id,JSON.stringify(R));alerte('');return true}
  catch(e){alerte('Enregistrement impossible. Exporte ton relevé maintenant, avant de fermer.');return false}}
+/* Fourniture par le lot plomberie : plomb pour l'élément, plombS pour le servomoteur de la V3V. */
+const LP='par le lot plomberie',fourni=e=>!on(e)?'':e.plomb&&e.plombS?'vanne et servomoteur fournis '+LP:e.plombS?'servomoteur fourni '+LP:e.plomb?(e.vanne?'vanne fournie ':'fourni ')+LP:'';
+const rqe=e=>[fourni(e),e.rem].map(x=>String(x||'').trim()).filter(Boolean).join('. ');
+const sansAjout=o=>{if(o&&typeof o==='object'){if(o.etat==='ajout')o.etat='present';Object.values(o).forEach(sansAjout)}};
 const gant=t=>String(t||'').replace(/sonde et doigt de gant/g,'sonde + doigt de gant');
 const sansCarte=t=>t.replace(/ avec carte Modbus RTU$/i,'');
-function migrer(r){for(const L of r.locaux||[])for(const u of L.units||[])if(u.opt.cptr)u.opt.cptr=sansCarte(u.opt.cptr);
+function migrer(r){sansAjout(r.locaux);sansAjout(r.chauf);sansAjout(r.circuits);for(const L of r.locaux||[])for(const u of L.units||[])if(u.opt.cptr)u.opt.cptr=sansCarte(u.opt.cptr);
  if(!r.locaux){r.locaux=[{...r.chauf,id:'ch',type:'chauf',circuits:r.circuits}];delete r.chauf;delete r.circuits;r.plus.forEach(p=>{if(!p.cid)p.cid='ch'})}
  for(const L of r.locaux){L.autres??=[];L.ecran??={...el(),taille:null};L.autres.forEach(u=>{if(u.type==='aero'&&!u.opt.amb)u.opt.zs='o';u.opt.vitc??='tc';u.opt.zs??='autre';u.opt.thc??=u.opt.th?'sub':'so'});if(L.type==='chauf'){L.pot??={...el(),ref:''};for(const k of['crem','cecs']){L[k]??=el();L[k].ref??=''}}}
  for(const L of r.locaux)if(L.type==='chauf'){for(const k of['sext','crem','cecs'])L[k]??=el();L.circuits.forEach(c=>{c.cpt??=el();c.cpt.ref=sansCarte(c.cpt.ref||'');c.cpt.carte??=null;c.ecs??=nvEcs();c.ecs.skid??=el();c.ecs.skid.ref??='';c.ecs.pbou.ref??='';if(!c.pompe){c.pompe=c.type==='ECS'&&c.ecs.pompe||{...el(),type:null};
    if(!c.pompe.etat&&((c.pp??null)!==null||(c.pa??null)!==null)){const n=(c.pp||0)+(c.pa||0),q=c.pompe;q.etat=c.pp?'present':c.pa?'ajout':'absent';q.type=n?(n>1?'double':'simple'):null;q.rem=[c.remP,(c.pp&&c.pa)||n>2?`Saisie d'origine : ${c.pp||0} présente(s), ${c.pa||0} à ajouter`:''].filter(Boolean).join('. ')}
-   delete c.ecs.pompe;delete c.pp;delete c.pa;delete c.remP}});L.circuits.forEach(c=>{c.pompe.ref??='';for(const q of[c.pompe,c.ecs.pbou])if(q.etat==='ajout')q.etat='present';for(const q of[c.sdep,c.sret,c.ecs.sbal,c.ecs.sprod,c.ecs.sbou])q.rem=gant(q.rem)});L.gen.forEach(g=>{for(const k of['sdepr','sretr'])if(g.opt?.[k])g.opt[k]=gant(g.opt[k])});L.gen=L.gen.map((g,i)=>({...nvGen('chaudiere'),id:'g'+i+r.id,...g}))}
+   delete c.ecs.pompe;delete c.pp;delete c.pa;delete c.remP}});L.circuits.forEach(c=>{c.pompe.ref??='';c.v3v.vanne=1;if(/servomoteur fourni par le lot plomberie/.test(c.v3v.rem)){c.v3v.plombS=true;c.v3v.rem=c.v3v.rem.split(', ').filter(x=>x!=='servomoteur fourni par le lot plomberie').join(', ')}for(const q of[c.sdep,c.sret,c.ecs.sbal,c.ecs.sprod,c.ecs.sbou])q.rem=gant(q.rem)});L.gen.forEach(g=>{for(const k of['sdepr','sretr'])if(g.opt?.[k])g.opt[k]=gant(g.opt[k])});L.gen=L.gen.map((g,i)=>({...nvGen('chaudiere'),id:'g'+i+r.id,...g}))}
  return r}
 function charger(id){try{const r=JSON.parse(localStorage.getItem(PFX+id));return r&&migrer(r)}catch(e){return null}}
 function tous(){const l=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.startsWith(PFX)){const r=charger(k.slice(PFX.length));if(r)l.push(r)}}}
@@ -261,7 +266,7 @@ const zone=(lib,p)=>`<label class="ch">${lib}<textarea data-b="${p}" rows="2">${
 const seg=(p,opts,nom)=>`<div class="seg" role="group" aria-label="${esc(nom)}">${Object.entries(opts).map(([v,l])=>`<button type="button" data-set="${p}" data-v="${v}" aria-pressed="${lire(p)===v}">${l}</button>`).join('')}</div>`;
 const remarque=p=>`<details class="rem" ${lire(p)?'open':''}><summary>Remarque</summary><input data-b="${p}" value="${esc(lire(p))}" aria-label="Remarque" autocomplete="off"></details>`;
 const EPA={present:'Présent',absent:'Absent'};
-const element=(nom,p,plus='',etats=ETATS)=>`<div class="el"><b>${nom}</b>${seg(p+'.etat',etats,nom)}${plus}${remarque(p+'.rem')}</div>`;
+const element=(nom,p,plus='',etats=EPA)=>`<div class="el"><b>${nom}</b>${seg(p+'.etat',etats,nom)}${plus}${remarque(p+'.rem')}</div>`;
 const dfr=d=>d?d.split('-').reverse().join('/'):'';
 function demander(txt,oui,suite){const d=$('#dlg');d.innerHTML=`<p>${esc(txt)}</p><div class="ligne"><button class="btn sec" id="non">Annuler</button><button class="btn sup" id="oui">${oui}</button></div>`;
  d.showModal();$('#non').onclick=()=>d.close();$('#oui').onclick=()=>{d.close();suite()}}
@@ -321,9 +326,9 @@ function vLocaux(){$('#vue').innerHTML='<button class="btn" data-a="ajoutL">Ajou
   [nb((L.gen||[]).length,'générateur','générateurs'),nb((L.circuits||[]).length,'circuit','circuits'),nb((L.units||[]).length,'CTA','CTA'),nb(L.autres.length,'autre équipement','autres équipements')].filter(Boolean).join(' · ')||'Aucun équipement')).join('')||vide('Aucun local. Ajoute une chaufferie ou un local CTA.'))}
 const sousnav=()=>`<div class="sous">${[['general','Généralités'],['equip','Équipements']].map(([k,l])=>`<a href="#/r/${R.id}/l/${CX.L.id}/${k}" ${k===CX.sous?'aria-current="page"':''}>${l}</a>`).join('')}</div>`;
 function vLocal(){const p=CX.p,g=p+'regul.';$('#vue').innerHTML=sousnav()+`<div class="carte">${champ('Nom du local',p+'nom')}${zone('Remarque',p+'rem')}</div>`+
- `<h2>Généralités</h2><div class="carte">${element('Écran Distech ECY-Display',p+'ecran',on(CX.L.ecran)?quest('Taille de l\'écran',p+'ecran.taille',ECRAN):'')}`+(CX.L.type==='chauf'?`${element('Pressostat',p+'pressostat')}${element('Capteur de pression d\'eau analogique',p+'capteur')}${element('Sonde extérieure',p+'sext')}${element('Pot à boue',p+'pot',on(CX.L.pot)?champRef('Modèle du pot à boue',p+'pot.ref','pot'):'')}</div>
- <h2>Comptage</h2><div class="carte">${element('Compteur d\'eau remplissage (M-Bus)',p+'crem',on(CX.L.crem)?champRef('Marque et modèle du compteur',p+'crem.ref','eau'):'')}${element('Compteur d\'eau consommation ECS (M-Bus)',p+'cecs',on(CX.L.cecs)?champRef('Marque et modèle du compteur',p+'cecs.ref','eau'):'')}</div>`:'</div>')+
- `<h2>Régulation en place</h2><div class="carte">${seg(g+'etat',ETATS,'Régulation')}<p></p>${champ('Marque',g+'marque')}${champ('Modèle',g+'modele')}${champ('Protocole',g+'protocole',{ph:'BACnet, Modbus...'})}
+ `<h2>Généralités</h2><div class="carte">${element('Écran Distech ECY-Display',p+'ecran',on(CX.L.ecran)?quest('Taille de l\'écran',p+'ecran.taille',ECRAN):'')}`+(CX.L.type==='chauf'?`${element('Pressostat',p+'pressostat',casePl(p+'pressostat'))}${element('Capteur de pression d\'eau analogique',p+'capteur',casePl(p+'capteur'))}${element('Sonde extérieure',p+'sext')}${element('Pot à boue',p+'pot',on(CX.L.pot)?champRef('Modèle du pot à boue',p+'pot.ref','pot'):'')}</div>
+ <h2>Comptage</h2><div class="carte">${element('Compteur d\'eau remplissage (M-Bus)',p+'crem',on(CX.L.crem)?champRef('Marque et modèle du compteur',p+'crem.ref','eau')+casePl(p+'crem'):'')}${element('Compteur d\'eau consommation ECS (M-Bus)',p+'cecs',on(CX.L.cecs)?champRef('Marque et modèle du compteur',p+'cecs.ref','eau')+casePl(p+'cecs'):'')}</div>`:'</div>')+
+ `<h2>Régulation en place</h2><div class="carte">${seg(g+'etat',EPA,'Régulation')}<p></p>${champ('Marque',g+'marque')}${champ('Modèle',g+'modele')}${champ('Protocole',g+'protocole',{ph:'BACnet, Modbus...'})}
  <p class="doux">Entrées et sorties libres</p><div class="quatre">${[['DI','di'],['DO','do'],['AI','ai'],['AO','ao']].map(([l,k])=>champ(l,g+k,{mode:'numeric'})).join('')}</div>${remarque(g+'rem')}</div>
  <button class="btn sup" data-a="supL">Supprimer ce local</button>`}
 const res=c=>{const q=c.pompe;return(c.type||'Type à renseigner')+' · '+(!q.etat?'pompe à relever':on(q)?'pompe '+(q.type||'à préciser'):'sans pompe')};
@@ -336,32 +341,33 @@ const cb=(a,t,l)=>`<button class="btn sec" data-a="${a}" data-t="${t}">${l}</but
 const coche=(lib,p,plus='')=>`<div class="el"><label class="coche"><input type="checkbox" data-c="${p}" ${lire(p)?'checked':''}><span>${lib}</span></label>${plus}</div>`;
 const fin=(sup)=>`<button class="btn sec" data-a="dup" data-id="${CX.E.e.id}">Dupliquer</button><button class="btn sup" data-a="supE">${sup}</button>`;
 /* Remarques en un appui : un seul choix par groupe, le reste de la remarque est conservé. */
-const RAP={doigt:[['Doigt de gant 100 mm','sonde + doigt de gant 100 mm'],['Doigt de gant 50 mm','sonde + doigt de gant 50 mm']],servo:[['Servomoteur fourni par le lot plomberie','servomoteur fourni par le lot plomberie']]};
+const RAP={doigt:[['Doigt de gant 100 mm','sonde + doigt de gant 100 mm'],['Doigt de gant 50 mm','sonde + doigt de gant 50 mm'],['Sonde en applique','sonde en applique']]};
 const morceaux=t=>t.split(', ').filter(Boolean);
 const boutons=(q,v,g)=>`<div class="rap">${RAP[g].map(([l,t])=>`<button type="button" data-a="rap" data-p="${q}" data-g="${g}" data-v="${t}" aria-pressed="${morceaux(v||'').includes(t)}">${l}</button>`).join('')}</div>`;
-const rapide=(p,g)=>{const e=lire(p);return(g==='doigt'?on(e):e.etat==='ajout')?boutons(p+'.rem',e.rem,g):''};
+const rapide=(p,g)=>{const e=lire(p);return on(e)?boutons(p+'.rem',e.rem,g):''};
 const sansRap=(t,gr)=>morceaux(t||'').filter(x=>!gr.flatMap(k=>RAP[k]).some(y=>y[1]===x)).join(', ');
+const casePl=(p,...l)=>on(lire(p))?`<div class="plb">${(l.length?l:[['plomb','Fourni par le lot plomberie']]).map(([k,t])=>coche(t,p+'.'+k)).join('')}</div>`:'';
 const quest=(l,p,ch)=>`<p class="doux" style="margin:8px 0 6px">${l}</p>${seg(p,ch,l)}`;
 const doigtRcu=(g,k)=>g.type==='rcu'&&on(g)&&/^s(dep|ret)$/.test(k)&&g.opt[k];
 function vGen(){const g=CX.E.e,p=CX.p;
- $('#vue').innerHTML=`<div class="carte">${champ('Nom',p+'nom',{ph:CX.E.nom})}${champ('Marque et modèle',p+'modele')}${champ('Puissance (kW)',p+'kw',{mode:'decimal'})}${seg(p+'etat',{present:'Présent',ajout:'À ajouter'},'État')}</div>
+ $('#vue').innerHTML=`<div class="carte">${champ('Nom',p+'nom',{ph:CX.E.nom})}${champ('Marque et modèle',p+'modele')}${champ('Puissance (kW)',p+'kw',{mode:'decimal'})}</div>
  <h2>Éléments présents</h2><div class="carte">${GEN[g.type].opts.map(([k,l])=>coche(l,p+'opt.'+k,k==='v2v'&&g.opt.v2v?quest('Fin de course sur la vanne ?',p+'fdc',ON):k==='rec'&&g.opt.rec?champRef('Référence de la pompe',p+'refRec','simple'):doigtRcu(g,k)?boutons(p+'opt.'+k+'r',g.opt[k+'r'],'doigt'):'')).join('')}</div>
  <div class="carte">${zone('Remarque',p+'rem')}</div>`+fin('Supprimer ce générateur')}
 const obsAero=u=>{const q=qte(u),a=u.alim.trim();return`1 zone de ${nb(q,'aérotherme','aérothermes')}`+(a?`, ${nb(q,'alimentation','alimentations')} ${a}`:'')};
 function nvProdEcs(L){const pris=equips(L).map(x=>x.nom.toLowerCase()),c=nvCircuit();c.type='ECS';c.nom='Production ECS';let j=1;while(pris.includes(c.nom.toLowerCase()))c.nom='Production ECS '+(++j);return c}
 function vAutre(){const u=CX.E.e,p=CX.p,d=AUT[u.type];
- $('#vue').innerHTML=`<div class="carte">${champ(u.type==='zone'?'Nom de la zone':'Nom ou zone',p+'nom',{ph:CX.E.nom})}${d.nb?champ(d.nb,p+'nb',{mode:'numeric'}):''}${u.type==='zone'?champSel('Modèle de sonde',p+'opt.zs',ZS):''}${u.type==='aero'?champ('Alimentation de chaque aérotherme',p+'alim',{ph:'10A 2P+T'}):''}${d.mod?champ('Marque et modèle',p+'modele'):''}${seg(p+'etat',{present:'Présent',ajout:'À ajouter'},'État')}</div>`+
+ $('#vue').innerHTML=`<div class="carte">${champ(u.type==='zone'?'Nom de la zone':'Nom ou zone',p+'nom',{ph:CX.E.nom})}${d.nb?champ(d.nb,p+'nb',{mode:'numeric'}):''}${u.type==='zone'?champSel('Modèle de sonde',p+'opt.zs',ZS):''}${u.type==='aero'?champ('Alimentation de chaque aérotherme',p+'alim',{ph:'10A 2P+T'}):''}${d.mod?champ('Marque et modèle',p+'modele'):''}</div>`+
  (d.opts.length&&(u.type!=='zone'||u.opt.zs==='autre')?`<h2>Éléments présents</h2><div class="carte">${d.opts.map(([k,l])=>coche(l,p+'opt.'+k,k==='vit'&&u.opt.vit?quest('Commande de la vitesse',p+'opt.vitc',{tc:'3 TC',tr:'1 TR'}):k==='th'&&u.opt.th?champSel('Modèle',p+'opt.thc',THC):k==='amb'&&u.opt.amb?champSel('Modèle de sonde',p+'opt.zs',ZS)+`<div class="prec">${coche('Avec protection',p+'opt.prot')}</div>`:'')).join('')}</div>`:'')+(u.type==='ext'?'<p class="doux">Chaque extracteur crée 1 TC et 1 TS.</p>':'')+
  `<div class="carte">${zone('Remarque',p+'rem')}</div>`+fin('Supprimer cet équipement')}
 function vCta(){const u=CX.E.e,p=CX.p;
- $('#vue').innerHTML=`<div class="carte">${champ('Nom de la CTA',p+'nom',{ph:CX.E.nom})}${champ('Marque et modèle',p+'modele')}${seg(p+'etat',{present:'Présent',ajout:'À ajouter'},'État')}</div>`+
+ $('#vue').innerHTML=`<div class="carte">${champ('Nom de la CTA',p+'nom',{ph:CX.E.nom})}${champ('Marque et modèle',p+'modele')}</div>`+
  CTA.map(([t,l])=>`<h2>${t}</h2><div class="carte">${l.map(([k,lib,ss])=>coche(lib,p+'opt.'+k,u.opt[k]&&ss?`<div class="prec">${precis(ss,u.opt).map(([sk,sl,ch,,li])=>ch==='ref'?champRef(sl,p+'opt.'+sk,li||'simple'):ch?quest(sl,p+'opt.'+sk,ch):coche(sl,p+'opt.'+sk)).join('')}</div>`:'')).join('')}</div>`).join('')+
  `<h2>Remarque</h2><div class="carte">${zone('Remarque sur la CTA',p+'rem')}</div>`+fin('Supprimer cette CTA')}
 function vCircuit(){const c=CX.E.e,p=CX.p,ecs=c.type==='ECS';
  const v=c.v3v.etat==='present'||c.v3v.etat==='ajout'?`<p class="doux" style="margin:10px 0 6px">Commande de la vanne</p>${seg(p+'v3v.cmd',{'010':'0-10 V','3pts':'3 points'},'Commande de la vanne')}`:'';
  $('#vue').innerHTML=`<div class="carte">${champ('Nom du circuit',p+'nom',{ph:'Radiateurs aile nord'})}<label class="ch">Type<select data-b="${p}type" data-re="1"><option value="">À choisir</option>${CIRC.map(t=>`<option ${t===c.type?'selected':''}>${t}</option>`).join('')}</select></label></div>
  <div class="carte">${element('Pompe',p+'pompe',on(c.pompe)?quest('Pompe simple ou double ?',p+'pompe.type',{simple:'Simple',double:'Double'})+(c.pompe.type?champRef('Référence de la pompe',p+'pompe.ref',c.pompe.type):''):'',EPA)}
- ${element('Vanne 3 voies',p+'v3v',v+rapide(p+'v3v','servo'))}${element('Sonde départ',p+'sdep',rapide(p+'sdep','doigt'))}${element('Sonde retour',p+'sret',rapide(p+'sret','doigt'))}${ecs?element('Ballon de stockage',p+'ecs.ballon')+(on(c.ecs.ballon)?element('Sonde ballon',p+'ecs.sbal',rapide(p+'ecs.sbal','doigt')):c.ecs.ballon.etat==='absent'?element('Skid de production instantanée (Modbus)',p+'ecs.skid',on(c.ecs.skid)?champRef('Référence du skid',p+'ecs.skid.ref','skid'):''):'')+element('Sonde départ production ECS',p+'ecs.sprod',rapide(p+'ecs.sprod','doigt'))+element('Pompe de bouclage',p+'ecs.pbou',on(c.ecs.pbou)?champRef('Référence de la pompe',p+'ecs.pbou.ref','simple'):'',EPA)+element('Sonde retour bouclage',p+'ecs.sbou',rapide(p+'ecs.sbou','doigt')):''}${c.type==='Plancher chauffant'?element('Thermostat de surchauffe',p+'surch'):''}${element('Compteur d\'énergie (Modbus)',p+'cpt',on(c.cpt)?champRef('Marque et modèle du compteur',p+'cpt.ref','energie')+quest('Carte de communication Modbus',p+'cpt.carte',CARTE):'')}</div>
+ ${element('Vanne 3 voies',p+'v3v',v+casePl(p+'v3v',['plomb','Vanne fournie par le lot plomberie'],['plombS','Servomoteur fourni par le lot plomberie']))}${element('Sonde départ',p+'sdep',rapide(p+'sdep','doigt'))}${element('Sonde retour',p+'sret',rapide(p+'sret','doigt'))}${ecs?element('Ballon de stockage',p+'ecs.ballon')+(on(c.ecs.ballon)?element('Sonde ballon',p+'ecs.sbal',rapide(p+'ecs.sbal','doigt')):c.ecs.ballon.etat==='absent'?element('Skid de production instantanée (Modbus)',p+'ecs.skid',on(c.ecs.skid)?champRef('Référence du skid',p+'ecs.skid.ref','skid'):''):'')+element('Sonde départ production ECS',p+'ecs.sprod',rapide(p+'ecs.sprod','doigt'))+element('Pompe de bouclage',p+'ecs.pbou',on(c.ecs.pbou)?champRef('Référence de la pompe',p+'ecs.pbou.ref','simple'):'',EPA)+element('Sonde retour bouclage',p+'ecs.sbou',rapide(p+'ecs.sbou','doigt')):''}${c.type==='Plancher chauffant'?element('Thermostat de surchauffe',p+'surch'):''}${element('Compteur d\'énergie (Modbus)',p+'cpt',on(c.cpt)?champRef('Marque et modèle du compteur',p+'cpt.ref','energie')+quest('Carte de communication Modbus',p+'cpt.carte',CARTE)+casePl(p+'cpt'):'')}</div>
  <div class="carte">${zone('Remarque sur le circuit',p+'rem')}</div>
  `+fin('Supprimer ce circuit')}
 function vPoints(){const P=points(R),U=ents(R),g=new Map();
@@ -443,7 +449,7 @@ function oublier(ids,vers){R.plus=R.plus.filter(p=>!ids.includes(p.cid));const d
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!R)return;const s=b.dataset;
  if(verrou()&&s.set!=='statut'&&s.a!=='xlsx')return;
  const foc=()=>{rendre();[...document.querySelectorAll('button')].find(x=>x.dataset.set===s.set&&x.dataset.v===s.v)?.focus({preventScroll:true})};
- if(s.set){if(s.set.endsWith('.etat')&&lire(s.set)){const q=s.set.replace(/etat$/,'rem'),v=lire(q),n=v&&sansRap(v,s.v==='ajout'&&lire(s.set)!=='ajout'?[]:s.v==='present'&&lire(s.set)!=='present'?['servo']:['servo','doigt']);if(v&&n!==v)ecrire(q,n)}if(s.set.endsWith('pompe.type')&&lire(s.set)!==s.v){const q=s.set.replace(/type$/,'ref'),v=lire(q);if(v&&!connue(s.v,v))ecrire(q,'')}ecrire(s.set,lire(s.set)===s.v&&s.set!=='statut'&&!/\.(vitc|thc)$/.test(s.set)?null:s.v);foc();return}
+ if(s.set){if(s.set.endsWith('.etat')&&lire(s.set)){const q=s.set.replace(/etat$/,'rem'),v=lire(q),n=v&&sansRap(v,s.v==='present'&&lire(s.set)!=='present'?[]:['doigt']);if(v&&n!==v)ecrire(q,n)}if(s.set.endsWith('pompe.type')&&lire(s.set)!==s.v){const q=s.set.replace(/type$/,'ref'),v=lire(q);if(v&&!connue(s.v,v))ecrire(q,'')}ecrire(s.set,lire(s.set)===s.v&&s.set!=='statut'&&!/\.(vitc|thc)$/.test(s.set)?null:s.v);foc();return}
  const go=v=>{sauver();location.hash=`#/r/${R.id}/`+v};
  switch(s.a){
  case'rap':{const t=morceaux(lire(s.p)||'').filter(x=>!RAP[s.g].some(y=>y[1]===x));if(b.getAttribute('aria-pressed')!=='true')t.unshift(s.v);ecrire(s.p,t.join(', '));rendre();document.querySelector(`[data-a=rap][data-p="${s.p}"][data-v="${s.v}"]`)?.focus({preventScroll:true});break}
@@ -530,7 +536,7 @@ function lignesLocal(r,h,P){const o=[],tbl=t=>/cf\s*echo/i.test(t||'')&&'Table d
  const ligne=(p,obs,sansEtat)=>{const pr=p.type==='TCpt'?p.proto||(p.signal.match(/m-?bus|modbus/i)||[])[0]:'';
   o.push({n:libelle(p),q:p.q??1,c:p.type==='TCpt'?(pr?'BUS':'TCP'):p.type,bus:pr?pr.replace('-','').toUpperCase():'',obs:J(p.etat==='ajout'&&!sansEtat?'à ajouter':'',obs,p.rem)})};
  const sc=h.ecran;o.push({local:nomLoc(h),obs:J(on(sc)&&'1 IHM Distech '+(sc.taille?`ECY-DISPLAY-${sc.taille} (${ECRAN[sc.taille]})`:'ECY-Display')+(sc.etat==='ajout'?' à ajouter':''),on(sc)&&sc.rem,h.rem)},null);
- const gen=de(h.id),cpt=x=>!x.manuel&&/^c(rem|ecs)$/.test(suf(x)),R0={press:h.pressostat,capt:h.capteur,sext:h.sext,pot:h.pot&&{rem:J(h.pot.ref,h.pot.rem)},crem:h.crem&&{rem:J(h.crem.ref,h.crem.rem)},cecs:h.cecs&&{rem:J(h.cecs.ref,h.cecs.rem)}};
+ const gen=de(h.id),cpt=x=>!x.manuel&&/^c(rem|ecs)$/.test(suf(x)),R0={press:h.pressostat&&{rem:rqe(h.pressostat)},capt:h.capteur&&{rem:rqe(h.capteur)},sext:h.sext,pot:h.pot&&{rem:J(h.pot.ref,h.pot.rem)},crem:h.crem&&{rem:J(h.crem.ref,rqe(h.crem))},cecs:h.cecs&&{rem:J(h.cecs.ref,rqe(h.cecs))}};
  const g1=gen.filter(p=>!cpt(p)),g2=gen.filter(cpt);
  g1.forEach(p=>ligne(p,!p.manuel&&R0[suf(p)]?.rem));if(g1.length)o.push(null);
  const ZO=equips(h).filter(x=>x.e.type==='zone'&&x.arr==='autres');
@@ -541,12 +547,12 @@ function lignesLocal(r,h,P){const o=[],tbl=t=>/cf\s*echo/i.test(t||'')&&'Table d
    L.forEach(p=>ligne(p,e.type==='aero'&&!p.manuel&&suf(p)==='a'&&J(obsAll(e.opt.zs),e.opt.prot&&'avec protection'),e.etat==='ajout'));
    if(e.type==='gf'&&e.opt.bus)o.push({n:'Communication groupe froid',bus:'MODBUS'});o.push(null);continue}
   if(arr==='circuits'){const x=e.ecs,q=e.pompe;o.push({t:/^(circuit|production|départ)/i.test(nom)?nom:'Circuit '+nom,obs:J(on(q)&&q.ref,q.rem,e.rem)});
-   const M={vo:e.v3v,v:e.v3v,sd:e.sdep,sr:e.sret,su:e.surch,ce:{rem:J(e.cpt.ref,obsCarte(e.cpt.carte),tbl(e.cpt.ref),e.cpt.rem)},sbal:x.sbal,sprod:x.sprod,pbouc:x.pbou,sbou:x.sbou},ecs=e.type==='ECS';
+   const M={vo:{rem:rqe(e.v3v)},v:{rem:rqe(e.v3v)},sd:e.sdep,sr:e.sret,su:e.surch,ce:{rem:J(e.cpt.ref,obsCarte(e.cpt.carte),tbl(e.cpt.ref),rqe(e.cpt))},sbal:x.sbal,sprod:x.sprod,pbouc:x.pbou,sbou:x.sbou},ecs=e.type==='ECS';
    if(ecs&&on(x.ballon)&&x.ballon.rem)o.push({n:'Ballon de stockage',obs:x.ballon.rem});
    const sk=()=>{if(ecs&&x.ballon.etat==='absent'&&on(x.skid))o.push({n:'Skid ECS',bus:'MODBUS',obs:J(x.skid.etat==='ajout'&&'à ajouter',x.skid.ref,/rubis\s*evo/i.test(x.skid.ref)&&'Table d\'échange : onglet Modbus Rubis Evo',x.skid.rem)})};let mis=false;
    L.forEach(p=>{const z=p.manuel?'':suf(p);if(!mis&&/^(sprod|pbouc|pboum|sbou|ce)$/.test(z)){sk();mis=true}ligne(p,J(z==='pbouc'&&x.pbou.ref,M[z]?.rem))});if(!mis)sk()}
   else{o.push({t:nom,obs:J(e.etat==='ajout'&&'à ajouter',e.modele,e.kw&&e.kw+' kW',e.rem)});
-   L.forEach(p=>{const z=p.manuel?'':suf(p);ligne(p,z==='rc'?e.refRec:arr==='gen'&&/^s[dr]$/.test(z)?(k=>doigtRcu(e,k)&&e.opt[k+'r'])(z==='sd'?'sdep':'sret'):z==='bcc'?e.opt.bcpr:z==='cpt'&&arr==='units'?J(e.opt.cptr,obsCarte(e.opt.cptc),tbl(e.opt.cptr)):'',e.etat==='ajout')})}
+   L.forEach(p=>{const z=p.manuel?'':suf(p);ligne(p,z==='rc'?e.refRec:arr==='gen'&&/^s[dr]$/.test(z)?(k=>doigtRcu(e,k)&&e.opt[k+'r'])(z==='sd'?'sdep':'sret'):z==='bcc'?e.opt.bcpr:z==='cpt'&&arr==='units'?J(e.opt.cptr,obsCarte(e.opt.cptc),tbl(e.opt.cptr),e.opt.cptp&&'fourni '+LP):'',e.etat==='ajout')})}
   o.push(null)}
  if(ZO.length){o.push({t:'Sondes d\'ambiance'});for(const {e,nom} of ZO){const L=de(e.id),A=L.filter(p=>!p.manuel&&!p.modifie);
    const m={};A.forEach(p=>m[p.type]=(m[p.type]||0)+p.q);const a=x=>A.some(p=>p.point===x);
@@ -620,7 +626,7 @@ function faireXlsx(r){const P=points(r),S=`${OX}spreadsheetml/2006/main`,col=i=>
 function lignesReleve(r){const E=e=>ETATS[e]||'Non relevé',o=[];
  o.push(['','Site',r.site,'',[r.commune,dfr(r.date)].filter(Boolean).join(', '),r.remSite]);
  for(const h of r.locaux){const L=nomLoc(h),A=(...x)=>o.push([L,...x]);A('','Local','','',h.rem);
- const S=(l,e,d='')=>A('',l,E(e.etat),d,e.rem);S('Écran Distech ECY-Display',h.ecran,on(h.ecran)?ECRAN[h.ecran.taille]||'Taille non relevée':'');
+ const S=(l,e,d='')=>A('',l,E(e.etat),d,rqe(e));S('Écran Distech ECY-Display',h.ecran,on(h.ecran)?ECRAN[h.ecran.taille]||'Taille non relevée':'');
  if(h.type==='chauf'){S('Pressostat',h.pressostat);S('Capteur de pression d\'eau analogique',h.capteur);S('Sonde extérieure',h.sext);S('Pot à boue',h.pot,on(h.pot)?h.pot.ref:'');S('Compteur d\'eau remplissage',h.crem,on(h.crem)&&h.crem.ref?'M-Bus, '+h.crem.ref:'M-Bus');S('Compteur d\'eau consommation ECS',h.cecs,on(h.cecs)&&h.cecs.ref?'M-Bus, '+h.cecs.ref:'M-Bus')}
  const g=h.regul,es=[['DI',g.di],['DO',g.do],['AI',g.ai],['AO',g.ao]].filter(x=>x[1]!=='').map(x=>x.join(' ')).join(', ');
  S('Régulation',g,[g.marque,g.modele,g.protocole,es&&'E/S libres : '+es].filter(Boolean).join(', '));
@@ -631,7 +637,7 @@ function lignesReleve(r){const E=e=>ETATS[e]||'Non relevé',o=[];
   for(const [k,l,ss] of CTAO)A(n,l,u.opt[k]?E(u.etat):vu?'Absent':'Non relevé',u.opt[k]?precis(ss,u.opt).map(([sk,sl,ch])=>ch?sl+' : '+(ch==='ref'?u.opt[sk]||'non relevée':sk==='recr'?ch[u.opt[sk]]||'non relevé':(ch[u.opt[sk]]||'non relevé').toLowerCase()):sl.replace(/^Avec (.)/,(_,c)=>c.toUpperCase())+' : '+(u.opt[sk]?'oui':'non')).join(', '):'','')}continue}
  for(const x of h.gen){const n=nomGen(h,x),op=GEN[x.type].opts,vu=op.some(([k])=>x.opt[k]);A(n,GEN[x.type].lib,E(x.etat),[x.modele,x.kw&&x.kw+' kW'].filter(Boolean).join(', '),x.rem);
   for(const [k,l] of op)A(n,l,x.opt[k]?E(x.etat):vu?'Absent':'Non relevé',k==='v2v'&&x.opt.v2v?'Fin de course : '+(x.fdc||'non relevé'):k==='rec'&&x.opt.rec?x.refRec:'',doigtRcu(x,k)&&x.opt[k+'r']||'')}
- h.circuits.forEach((c,i)=>{const n=nomCirc(c,i),C=(l,e,d='')=>A(n,l,E(e.etat),d,e.rem);A(n,'Circuit','',c.type||'Type non relevé',c.rem);
+ h.circuits.forEach((c,i)=>{const n=nomCirc(c,i),C=(l,e,d='')=>A(n,l,E(e.etat),d,rqe(e));A(n,'Circuit','',c.type||'Type non relevé',c.rem);
   C('Pompe',c.pompe,on(c.pompe)?({simple:'Simple',double:'Double'}[c.pompe.type]||'Simple ou double : non relevé')+(c.pompe.ref?', '+c.pompe.ref:''):'');
   C('Vanne 3 voies',c.v3v,on(c.v3v)?'Commande : '+({'010':'0-10 V','3pts':'3 points'}[c.v3v.cmd]||'non relevée'):'');C('Sonde départ',c.sdep);C('Sonde retour',c.sret);
   if(c.type==='ECS'){const x=c.ecs;C('Ballon de stockage',x.ballon);if(on(x.ballon))C('Sonde ballon',x.sbal);if(x.ballon.etat==='absent')C('Skid de production instantanée',x.skid,['Modbus',on(x.skid)&&'Référence : '+(x.skid.ref.trim()||'non relevée')].filter(Boolean).join(', '));C('Sonde départ production ECS',x.sprod);C('Pompe de bouclage',x.pbou,on(x.pbou)?x.pbou.ref:'');C('Sonde retour bouclage',x.sbou)}
