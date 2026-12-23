@@ -87,14 +87,19 @@ const nvRegul=()=>({etat:null,rem:'',marque:'',modele:'',protocole:'',di:'',do:'
 const LOC={chauf:'Chaufferie',cta:'Local CTA',autre:'Autre local'};
 const nvLocal=(t,nom)=>({id:uid(),type:t,nom:nom||LOC[t],rem:'',regul:nvRegul(),autres:[],...(t==='cta'?{units:[]}:t==='autre'?{}:{pot:{...el(),ref:''},gen:[],circuits:[],pressostat:el(),capteur:el(),sext:el(),crem:el(),cecs:el()})});
 /* Équipements possibles dans tous les locaux. nb : libellé de la quantité. */
-const THC={so:'Allure EC-Sensor-SO',sub:'Thermostat Subnet'};
+/* Sondes Distech Allure : l = voyant, c = molette de consigne, v = sélecteur de vitesse. Le BP relance passe par l'entrée de la sonde. */
+const ALL={ec:{n:'Allure EC-Sensor',d:''},o:{n:'Allure EC-Sensor-O',d:'avec BP relance et voyant',l:1},s:{n:'Allure EC-Sensor-S',d:'avec consigne',c:1},
+ so:{n:'Allure EC-Sensor-SO',d:'avec consigne, BP relance et voyant',l:1,c:1},sof:{n:'Allure EC-Sensor-SOF',d:'avec consigne, BP relance, voyant et vitesse de ventilation',l:1,c:1,v:1}};
+const NALL=Object.fromEntries(Object.entries(ALL).map(([k,a])=>[k,a.n])),THC={...NALL,sub:'Thermostat Subnet'},ZS={...NALL,autre:'Autre sonde'};
+const obsAll=k=>ALL[k]?(ALL[k].n+' '+ALL[k].d).trim():'';
+function ptsAllure(k,f){const a=ALL[k];f('','TM','Sonde','°C','Température');if(!a)return;if(a.c)f('c','TM','Potentiomètre','°C','Consigne');if(a.v)f('s','TM','Sélecteur','','Sélection vitesse');if(a.l)f('v','TR','Sortie','','Voyant')}
 const TERM=[['th','Commande d\'ambiance'],['vit','Vitesse de soufflage'],['v2v','V2V chaud / froid']];
 const AUT={zone:{lib:'Zone',menu:'Sondes d\'ambiance d\'une zone',nb:'Nombre de sondes',un:['sonde','sondes'],opts:[['hum','Mesure aussi l\'humidité']]},
  cassette:{lib:'Cassette',menu:'Cassette',nb:'Nombre de cassettes',un:['cassette','cassettes'],opts:TERM,mod:1,req:1},
  uta:{lib:'UTA',menu:'UTA',nb:'Nombre d\'UTA',un:['UTA','UTA'],opts:[...TERM,['tso','Sonde soufflage']],mod:1,req:1},
  ext:{lib:'Extracteur',menu:'Extracteur',nb:'Nombre d\'extracteurs',un:['extracteur','extracteurs'],opts:[],mod:1},
  gf:{lib:'Groupe froid',menu:'Groupe froid',opts:[['cmd','Commande'],['def','Défaut'],['bus','Communication Modbus']],mod:1,req:1}};
-const nvAutre=t=>({id:uid(),type:t,nom:'',nb:'1',modele:'',etat:'present',rem:'',opt:{vitc:'tc',thc:'so'}}),qte=e=>Math.min(999,Math.max(1,parseInt(e.nb)||1));
+const nvAutre=t=>({id:uid(),type:t,nom:'',nb:'1',modele:'',etat:'present',rem:'',opt:{vitc:'tc',thc:'so',zs:'so'}}),qte=e=>Math.min(999,Math.max(1,parseInt(e.nb)||1));
 const nvCta=()=>({id:uid(),nom:'',modele:'',etat:'present',rem:'',opt:{}});
 const ON={oui:'Oui',non:'Non'},TM2={tor:'Tout ou rien',mod:'Modulant'};
 /* Éléments d'une CTA : [clé, libellé, précisions]. Précision : [clé, libellé, choix] ou [clé, libellé] pour une case. */
@@ -116,7 +121,7 @@ function sauver(){try{R.maj=Date.now();localStorage.setItem(PFX+R.id,JSON.string
  catch(e){alerte('Enregistrement impossible. Exporte ton relevé maintenant, avant de fermer.');return false}}
 function migrer(r){
  if(!r.locaux){r.locaux=[{...r.chauf,id:'ch',type:'chauf',circuits:r.circuits}];delete r.chauf;delete r.circuits;r.plus.forEach(p=>{if(!p.cid)p.cid='ch'})}
- for(const L of r.locaux){L.autres??=[];L.autres.forEach(u=>{u.opt.vitc??='tc';u.opt.thc??=u.opt.th?'sub':'so'});if(L.type==='chauf')L.pot??={...el(),ref:''}}
+ for(const L of r.locaux){L.autres??=[];L.autres.forEach(u=>{u.opt.vitc??='tc';u.opt.zs??='autre';u.opt.thc??=u.opt.th?'sub':'so'});if(L.type==='chauf')L.pot??={...el(),ref:''}}
  for(const L of r.locaux)if(L.type==='chauf'){for(const k of['sext','crem','cecs'])L[k]??=el();L.circuits.forEach(c=>{c.cpt??=el();c.ecs??=nvEcs();c.ecs.skid??=el();c.ecs.skid.ref??='';c.ecs.pbou.ref??='';if(!c.pompe){c.pompe=c.type==='ECS'&&c.ecs.pompe||{...el(),type:null};
    if(!c.pompe.etat&&((c.pp??null)!==null||(c.pa??null)!==null)){const n=(c.pp||0)+(c.pa||0),q=c.pompe;q.etat=c.pp?'present':c.pa?'ajout':'absent';q.type=n?(n>1?'double':'simple'):null;q.rem=[c.remP,(c.pp&&c.pa)||n>2?`Saisie d'origine : ${c.pp||0} présente(s), ${c.pa||0} à ajouter`:''].filter(Boolean).join('. ')}
    delete c.ecs.pompe;delete c.pp;delete c.pa;delete c.remP}});L.circuits.forEach(c=>c.pompe.ref??='');L.gen=L.gen.map((g,i)=>({...nvGen('chaudiere'),id:'g'+i+r.id,...g}))}
@@ -156,11 +161,11 @@ const on=e=>e.etat==='present'||e.etat==='ajout';
 const indiv=u=>u.type==='cassette'||u.type==='uta';
 const appareils=(L,u)=>{const n=nomAut(L,u),q=indiv(u)?Math.min(99,qte(u)):1,l=AUT[u.type].lib;return q===1?[n]:Array.from({length:q},(_,i)=>n.toLowerCase().startsWith(l.toLowerCase())?`${n} n°${i+1}`:`${n} - ${l} ${i+1}`)};
 function ptsAutre(L,u,add){const n=nomAut(L,u),k=u.id+'.',e=u.etat||'',o=u.opt,q=qte(u),P=(z,eq,pt,ty,sg,un,m=1)=>add(k+z,n,eq,pt,ty,sg,un,e,undefined,m);
- if(u.type==='zone'){P('t','Sonde ambiance','Température','TM','Sonde','°C',q);if(o.hum)P('h','Sonde ambiance','Humidité','TM','Analogique','%HR',q)}
+ if(u.type==='zone'){ptsAllure(o.zs,(z,ty,sg,un,pt)=>P('t'+z,'Sonde ambiance',pt,ty,sg,un,q));if(o.hum&&o.zs==='autre')P('h','Sonde ambiance','Humidité','TM','Analogique','%HR',q)}
  else if(u.type==='ext'){P('c','Extracteur','Commande','TC','Tout ou rien','',q);P('m','Extracteur','Retour de marche','TS','Contact sec','',q)}
  else if(u.type==='gf'){if(o.cmd)P('c','Groupe froid','Commande','TC','Tout ou rien','');if(o.def)P('d','Groupe froid','Défaut','TA','Contact sec','')}
  else appareils(L,u).forEach((m,i)=>{const A=(z,eq,ty,sg,un,x=1,pt='Commande')=>add(k+z+(i?'_'+(i+1):''),m,eq,pt,ty,sg,un,e,undefined,x);
-  if(o.th&&o.thc!=='sub'){A('th','Sonde ambiance','TM','Sonde','°C',1,'Température');A('thv','Sonde ambiance','TR','Sortie','',1,'Voyant')}
+  if(o.th&&o.thc!=='sub')ptsAllure(o.thc,(z,ty,sg,un,pt)=>A('th'+z,'Sonde ambiance',ty,sg,un,1,pt));
   if(o.vit)o.vitc==='tr'?A('vit','Vitesse de soufflage','TR','Modulant','%'):A('vit','Vitesse de soufflage','TC','Tout ou rien','',3);
   if(o.v2v)A('v2v','V2V chaud / froid','TC','Tout ou rien','');if(o.tso&&u.type==='uta')A('tso','Sonde soufflage','TM','Sonde','°C',1,'Température')})}
 const total=P=>P.reduce((a,p)=>a+(p.q??1),0);
@@ -243,6 +248,7 @@ function manques(r){const m=[];for(const h of r.locaux){const L=nomLoc(h),t=(e,n
 /* ---------- Composants ---------- */
 const champ=(lib,p,o={})=>`<label class="ch">${lib}<input data-b="${p}" value="${esc(lire(p))}" type="${o.type||'text'}" ${o.mode?`inputmode="${o.mode}"`:''} ${o.ph?`placeholder="${esc(o.ph)}"`:''} ${o.liste?`list="${o.liste}"`:''} autocomplete="off"></label>`;
 const champRef=(lib,p,l)=>`<div class="ref"><label class="ch">${lib}<input data-b="${p}" data-ref="${l}" value="${esc(lire(p))}" autocomplete="off" placeholder="Choisir ou saisir"></label><div class="props"></div></div>`;
+const champSel=(lib,p,o)=>`<label class="ch" style="margin-top:10px">${lib}<select data-b="${p}" data-re="1">${Object.entries(o).map(([k,l])=>`<option value="${k}" ${lire(p)===k?'selected':''}>${esc(l)}</option>`).join('')}</select></label>`;
 const zone=(lib,p)=>`<label class="ch">${lib}<textarea data-b="${p}" rows="2">${esc(lire(p))}</textarea></label>`;
 const seg=(p,opts,nom)=>`<div class="seg" role="group" aria-label="${esc(nom)}">${Object.entries(opts).map(([v,l])=>`<button type="button" data-set="${p}" data-v="${v}" aria-pressed="${lire(p)===v}">${l}</button>`).join('')}</div>`;
 const remarque=p=>`<details class="rem" ${lire(p)?'open':''}><summary>Remarque</summary><input data-b="${p}" value="${esc(lire(p))}" aria-label="Remarque" autocomplete="off"></details>`;
@@ -326,8 +332,8 @@ function vGen(){const g=CX.E.e,p=CX.p;
  <h2>Éléments présents</h2><div class="carte">${GEN[g.type].opts.map(([k,l])=>coche(l,p+'opt.'+k,k==='v2v'&&g.opt.v2v?quest('Fin de course sur la vanne ?',p+'fdc',ON):k==='rec'&&g.opt.rec?champRef('Référence de la pompe',p+'refRec','simple'):'')).join('')}</div>
  <div class="carte">${zone('Remarque',p+'rem')}</div>`+fin('Supprimer ce générateur')}
 function vAutre(){const u=CX.E.e,p=CX.p,d=AUT[u.type];
- $('#vue').innerHTML=`<div class="carte">${champ(u.type==='zone'?'Nom de la zone':'Nom ou zone',p+'nom',{ph:CX.E.nom})}${d.nb?champ(d.nb,p+'nb',{mode:'numeric'}):''}${d.mod?champ('Marque et modèle',p+'modele'):''}${seg(p+'etat',{present:'Présent',ajout:'À ajouter'},'État')}</div>`+
- (d.opts.length?`<h2>Éléments présents</h2><div class="carte">${d.opts.map(([k,l])=>coche(l,p+'opt.'+k,k==='vit'&&u.opt.vit?quest('Commande de la vitesse',p+'opt.vitc',{tc:'3 TC',tr:'1 TR'}):k==='th'&&u.opt.th?quest('Type de sonde ou de thermostat',p+'opt.thc',THC):'')).join('')}</div>`:'')+(u.type==='ext'?'<p class="doux">Chaque extracteur crée 1 TC et 1 TS.</p>':'')+
+ $('#vue').innerHTML=`<div class="carte">${champ(u.type==='zone'?'Nom de la zone':'Nom ou zone',p+'nom',{ph:CX.E.nom})}${d.nb?champ(d.nb,p+'nb',{mode:'numeric'}):''}${u.type==='zone'?champSel('Modèle de sonde',p+'opt.zs',ZS):''}${d.mod?champ('Marque et modèle',p+'modele'):''}${seg(p+'etat',{present:'Présent',ajout:'À ajouter'},'État')}</div>`+
+ (d.opts.length&&(u.type!=='zone'||u.opt.zs==='autre')?`<h2>Éléments présents</h2><div class="carte">${d.opts.map(([k,l])=>coche(l,p+'opt.'+k,k==='vit'&&u.opt.vit?quest('Commande de la vitesse',p+'opt.vitc',{tc:'3 TC',tr:'1 TR'}):k==='th'&&u.opt.th?champSel('Modèle',p+'opt.thc',THC):'')).join('')}</div>`:'')+(u.type==='ext'?'<p class="doux">Chaque extracteur crée 1 TC et 1 TS.</p>':'')+
  `<div class="carte">${zone('Remarque',p+'rem')}</div>`+fin('Supprimer cet équipement')}
 function vCta(){const u=CX.E.e,p=CX.p;
  $('#vue').innerHTML=`<div class="carte">${champ('Nom de la CTA',p+'nom',{ph:CX.E.nom})}${champ('Marque et modèle',p+'modele')}${seg(p+'etat',{present:'Présent',ajout:'À ajouter'},'État')}</div>`+
@@ -418,7 +424,7 @@ function libelle(p){const e=p.equip,t=p.point;if(p.manuel||p.modifie||!e)return[
  if(p.type==='TC'||p.type==='TR')return p.type+' '+e+(t==='Commande'?'':' '+minus(t));
  if(t==='Retour de marche')return t+' '+minus(e);
  if(t==='Température')return e.replace(/^Sonde /,'Sonde température ');
- if(t==='Encrassement filtre')return'Encrassement '+minus(e);if(t==='Arrêt incendie')return t;if(t==='Déclenchement')return e;if(e==='Pot à boue')return'État pot à boue';if(t==='Humidité'&&e==='Sonde ambiance')return'Sonde humidité ambiance';
+ if(t==='Encrassement filtre')return'Encrassement '+minus(e);if(t==='Arrêt incendie')return t;if(t==='Déclenchement')return e;if(e==='Pot à boue')return'État pot à boue';if(e==='Sonde ambiance'&&t!=='Température')return t==='Humidité'?'Sonde humidité ambiance':(p.type==='TR'?'TR ':'')+t+' sonde ambiance';
  if(p.type==='TM'||p.type==='TCpt')return e;
  return p.type==='TA'?e+' : '+minus(t):e+' '+minus(t)}
 /* Lignes d'un local : {t:titre} ou {n:libellé, c:colonne, bus, obs}. null = ligne vide. */
@@ -433,7 +439,7 @@ function lignesLocal(r,h,P){const o=[],J=(...x)=>x.map(y=>String(y||'').trim()).
  const ZO=equips(h).filter(x=>x.e.type==='zone'&&x.arr==='autres');
  for(const {e,arr,nom} of equips(h)){if(e.etat==='absent'||arr==='autres'&&e.type==='zone')continue;const L=de(e.id);
   if(arr==='autres'&&indiv(e)){appareils(h,e).forEach((m,i)=>{o.push({t:m,obs:J(!m.toLowerCase().includes(AUT[e.type].lib.toLowerCase())&&AUT[e.type].lib,e.etat==='ajout'&&'à ajouter',e.modele,e.rem)});
-    if(e.opt.th&&e.opt.thc==='sub')o.push({n:'Thermostat ambiance',bus:'SUBNET'});L.filter(p=>p.manuel?!i:p.circuit===m).forEach(p=>ligne(p,!p.manuel&&/^th(_|$)/.test(suf(p))&&'Allure EC-Sensor-SO avec BP relance et voyant',e.etat==='ajout'));o.push(null)});continue}
+    if(e.opt.th&&e.opt.thc==='sub')o.push({n:'Thermostat ambiance',bus:'SUBNET'});L.filter(p=>p.manuel?!i:p.circuit===m).forEach(p=>ligne(p,!p.manuel&&/^th(_|$)/.test(suf(p))&&obsAll(e.opt.thc),e.etat==='ajout'));o.push(null)});continue}
   if(arr==='autres'){const d=AUT[e.type];o.push({t:nom,obs:J(d.nb&&nb(qte(e),...d.un),e.etat==='ajout'&&'à ajouter',e.modele,e.rem)});
    L.forEach(p=>ligne(p,'',e.etat==='ajout'));
    if(e.type==='gf'&&e.opt.bus)o.push({n:'Communication groupe froid',bus:'MODBUS'});o.push(null);continue}
@@ -446,7 +452,8 @@ function lignesLocal(r,h,P){const o=[],J=(...x)=>x.map(y=>String(y||'').trim()).
    L.forEach(p=>{const z=p.manuel?'':suf(p);ligne(p,z==='rc'?e.refRec:z==='bcc'?e.opt.bcpr:'',e.etat==='ajout')})}
   o.push(null)}
  if(ZO.length){o.push({t:'Sondes d\'ambiance'});for(const {e,nom} of ZO){const L=de(e.id),A=L.filter(p=>!p.manuel&&!p.modifie);
-   if(A.length)o.push({n:'Sonde ambiance '+(A.length>1?'T° + HR ':A[0].point==='Humidité'?'HR ':'')+nom,c:'TM',q:total(A),obs:J(e.etat==='ajout'&&'à ajouter',e.rem)});L.filter(p=>!A.includes(p)).forEach(p=>ligne(p))}o.push(null)}
+   const m={};A.forEach(p=>m[p.type]=(m[p.type]||0)+p.q);const a=x=>A.some(p=>p.point===x);
+   if(A.length)o.push({n:'Sonde ambiance '+(a('Humidité')?(a('Température')?'T° + HR ':'HR '):'')+nom,m,obs:J(e.etat==='ajout'&&'à ajouter',obsAll(e.opt.zs),e.rem)});L.filter(p=>!A.includes(p)).forEach(p=>ligne(p))}o.push(null)}
  if(g2.length){g2.forEach(p=>ligne(p,R0[suf(p)].rem));o.push(null)}
  return o}
 function faireXlsx(r){const P=points(r),S=`${OX}spreadsheetml/2006/main`,col=i=>String.fromCharCode(65+i);
@@ -469,9 +476,9 @@ function faireXlsx(r){const P=points(r),S=`${OX}spreadsheetml/2006/main`,col=i=>
   R.push(rang(6,[cel('A6','Description',d),cel('B6','Entrées / Sorties',ve('ttmt')),...[2,3,4,5,6,7].map(i=>cel(col(i)+6,'',ve('ttmt'))),cel('I6','PROTOCOLE BUS',ve('ttmm')),cel('J6','R\nE\nV',ve('ttmm')),cel('K6','Observation',ve('tmmm',16))],15),
    rang(7,[cel('A7','',d),...COL.map((x,i)=>cel(col(i+1)+7,x,ve('tttm'))),cel('I7','',ve('ttmm')),cel('J7','',ve('ttmm')),cel('K7','',ve('tmmm',16))],24));
   const tot=[0,0,0,0,0,0,0];let n=7;
-  for(const x of L){n++;const y=x||{},k=COL.indexOf(y.c);if(k>=0)tot[k]+=y.q;
+  for(const x of L){n++;const y=x||{},m=y.m||(y.c?{[y.c]:y.q}:{});COL.forEach((c,i)=>tot[i]+=m[c]||0);
    R.push(rang(n,[cel('A'+n,y.local||y.t||y.n||'',y.local?st({z:11,b:1,i:1,u:1,c:'0070C0',h:'left',b4:'mmhh',w:1}):st({z:11,b:y.t?1:0,h:'left',b4:'mmhh',w:1})),
-    ...COL.map((_,i)=>cel(col(i+1)+n,i===k?y.q:'',st({b4:BC[i]}))),cel('I'+n,y.bus||'',st({b4:'tthh'})),cel('J'+n,'V1',st({f:T,z:9,b4:'tthh'})),cel('K'+n,y.obs||'',st({f:T,b4:'tmhh',w:1}))]))}
+    ...COL.map((c,i)=>cel(col(i+1)+n,m[c]||'',st({b4:BC[i]}))),cel('I'+n,y.bus||'',st({b4:'tthh'})),cel('J'+n,'V1',st({f:T,z:9,b4:'tthh'})),cel('K'+n,y.obs||'',st({f:T,b4:'tmhh',w:1}))]))}
   const a=n+1,b=n+2,som=tot.reduce((p,q)=>p+q,0),es=som-tot[5]-tot[6],or=b4=>st({z:11,b:1,c:'FF0000',bg:'FFCC99',b4}),orG=b4=>st({z:11,b:1,c:'FF0000',bg:'FFCC99',b4,h:'left'});
   R.push(rang(a,[cel('A'+a,'AUTOMATE '+nom,orG('mmmm')),...tot.map((v,i)=>fx(col(i+1)+a,`SUM(${col(i+1)}8:${col(i+1)}${n})`,v,or((i?'t':'m')+(i===6?'m':'t')+'mm'))),cel('I'+a,'',or('--mm')),cel('J'+a,'',or('--mm')),cel('K'+a,'',or('-mmm'))],15.75),
    rang(b,[cel('A'+b,'TOTAL',orG('mmmm')),fx('B'+b,`SUM(B${a}:F${a})`,es,or('mtmm')),...[2,3,4,5].map(i=>cel(col(i)+b,'',or('--mm'))),fx('G'+b,`SUM(G${a})`,tot[5],or('ttmm')),fx('H'+b,`SUM(H${a})`,tot[6],or('tmmm')),cel('I'+b,'',or('--mm')),cel('J'+b,'',or('--mm')),fx('K'+b,`SUM(B${a}:H${a})`,som,or('tmmm'))],15.75));
@@ -496,8 +503,8 @@ function lignesReleve(r){const E=e=>ETATS[e]||'Non relevé',o=[];
  if(h.type==='chauf'){S('Pressostat',h.pressostat);S('Capteur de pression d\'eau analogique',h.capteur);S('Sonde extérieure',h.sext);S('Pot à boue',h.pot,on(h.pot)?h.pot.ref:'');S('Compteur d\'eau remplissage',h.crem,'M-Bus');S('Compteur d\'eau consommation ECS',h.cecs,'M-Bus')}
  const g=h.regul,es=[['DI',g.di],['DO',g.do],['AI',g.ai],['AO',g.ao]].filter(x=>x[1]!=='').map(x=>x.join(' ')).join(', ');
  S('Régulation',g,[g.marque,g.modele,g.protocole,es&&'E/S libres : '+es].filter(Boolean).join(', '));
- for(const u of h.autres){const n=nomAut(h,u),d=AUT[u.type],vu=!d.req||d.opts.some(([k])=>u.opt[k]);A(n,d.lib,E(u.etat),[d.nb&&'Quantité : '+qte(u),u.modele].filter(Boolean).join(', '),u.rem);
-  for(const [k,l] of d.opts)A(n,l,u.opt[k]?E(u.etat):vu?'Absent':'Non relevé',k==='vit'&&u.opt.vit?(u.opt.vitc==='tr'?'1 TR':'3 TC')+(qte(u)>1?' par appareil':''):k==='th'&&u.opt.th?THC[u.opt.thc]:'','')}
+ for(const u of h.autres){const n=nomAut(h,u),d=AUT[u.type],vu=!d.req||d.opts.some(([k])=>u.opt[k]);A(n,d.lib,E(u.etat),[d.nb&&'Quantité : '+qte(u),u.type==='zone'&&ZS[u.opt.zs],u.modele].filter(Boolean).join(', '),u.rem);
+  if(u.type!=='zone'||u.opt.zs==='autre')for(const [k,l] of d.opts)A(n,l,u.opt[k]?E(u.etat):vu?'Absent':'Non relevé',k==='vit'&&u.opt.vit?(u.opt.vitc==='tr'?'1 TR':'3 TC')+(qte(u)>1?' par appareil':''):k==='th'&&u.opt.th?THC[u.opt.thc]:'','')}
  if(h.type==='autre')continue;
  if(h.type==='cta'){for(const u of h.units){const n=nomCta(h,u),vu=CTAO.some(([k])=>u.opt[k]);A(n,'CTA',E(u.etat),u.modele,u.rem);
   for(const [k,l,ss] of CTAO)A(n,l,u.opt[k]?E(u.etat):vu?'Absent':'Non relevé',u.opt[k]?precis(ss,u.opt).map(([sk,sl,ch])=>ch?sl+' : '+(ch==='ref'?u.opt[sk]||'non relevée':sk==='recr'?ch[u.opt[sk]]||'non relevé':(ch[u.opt[sk]]||'non relevé').toLowerCase()):sl.replace(/^Avec (.)/,(_,c)=>c.toUpperCase())+' : '+(u.opt[sk]?'oui':'non')).join(', '):'','')}continue}
