@@ -1,5 +1,5 @@
 // Garde l'appli sur le téléphone pour qu'elle s'ouvre sans réseau.
-const PREFIXE = 'releve-gtb-cache-', CACHE = PREFIXE + '12';
+const PREFIXE = 'releve-gtb-cache-', CACHE = PREFIXE + '13';
 const FICHIERS = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(
   caches.open(CACHE).then(c => c.addAll(FICHIERS.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
