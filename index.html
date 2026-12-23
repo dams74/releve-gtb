@@ -123,13 +123,14 @@ let R=null;
 function alerte(t){const a=$('#alerte');a.textContent=t||'';a.hidden=!t}
 function sauver(){try{R.maj=Date.now();localStorage.setItem(PFX+R.id,JSON.stringify(R));alerte('');return true}
  catch(e){alerte('Enregistrement impossible. Exporte ton relevé maintenant, avant de fermer.');return false}}
+const gant=t=>String(t||'').replace(/sonde et doigt de gant/g,'sonde + doigt de gant');
 const sansCarte=t=>t.replace(/ avec carte Modbus RTU$/i,'');
 function migrer(r){for(const L of r.locaux||[])for(const u of L.units||[])if(u.opt.cptr)u.opt.cptr=sansCarte(u.opt.cptr);
  if(!r.locaux){r.locaux=[{...r.chauf,id:'ch',type:'chauf',circuits:r.circuits}];delete r.chauf;delete r.circuits;r.plus.forEach(p=>{if(!p.cid)p.cid='ch'})}
  for(const L of r.locaux){L.autres??=[];L.ecran??={...el(),taille:null};L.autres.forEach(u=>{if(u.type==='aero'&&!u.opt.amb)u.opt.zs='o';u.opt.vitc??='tc';u.opt.zs??='autre';u.opt.thc??=u.opt.th?'sub':'so'});if(L.type==='chauf'){L.pot??={...el(),ref:''};for(const k of['crem','cecs']){L[k]??=el();L[k].ref??=''}}}
  for(const L of r.locaux)if(L.type==='chauf'){for(const k of['sext','crem','cecs'])L[k]??=el();L.circuits.forEach(c=>{c.cpt??=el();c.cpt.ref=sansCarte(c.cpt.ref||'');c.cpt.carte??=null;c.ecs??=nvEcs();c.ecs.skid??=el();c.ecs.skid.ref??='';c.ecs.pbou.ref??='';if(!c.pompe){c.pompe=c.type==='ECS'&&c.ecs.pompe||{...el(),type:null};
    if(!c.pompe.etat&&((c.pp??null)!==null||(c.pa??null)!==null)){const n=(c.pp||0)+(c.pa||0),q=c.pompe;q.etat=c.pp?'present':c.pa?'ajout':'absent';q.type=n?(n>1?'double':'simple'):null;q.rem=[c.remP,(c.pp&&c.pa)||n>2?`Saisie d'origine : ${c.pp||0} présente(s), ${c.pa||0} à ajouter`:''].filter(Boolean).join('. ')}
-   delete c.ecs.pompe;delete c.pp;delete c.pa;delete c.remP}});L.circuits.forEach(c=>c.pompe.ref??='');L.gen=L.gen.map((g,i)=>({...nvGen('chaudiere'),id:'g'+i+r.id,...g}))}
+   delete c.ecs.pompe;delete c.pp;delete c.pa;delete c.remP}});L.circuits.forEach(c=>{c.pompe.ref??='';for(const q of[c.pompe,c.ecs.pbou])if(q.etat==='ajout')q.etat='present';for(const q of[c.sdep,c.sret,c.ecs.sbal,c.ecs.sprod,c.ecs.sbou])q.rem=gant(q.rem)});L.gen.forEach(g=>{for(const k of['sdepr','sretr'])if(g.opt?.[k])g.opt[k]=gant(g.opt[k])});L.gen=L.gen.map((g,i)=>({...nvGen('chaudiere'),id:'g'+i+r.id,...g}))}
  return r}
 function charger(id){try{const r=JSON.parse(localStorage.getItem(PFX+id));return r&&migrer(r)}catch(e){return null}}
 function tous(){const l=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.startsWith(PFX)){const r=charger(k.slice(PFX.length));if(r)l.push(r)}}}
@@ -259,7 +260,8 @@ const champSel=(lib,p,o)=>`<label class="ch" style="margin-top:10px">${lib}<sele
 const zone=(lib,p)=>`<label class="ch">${lib}<textarea data-b="${p}" rows="2">${esc(lire(p))}</textarea></label>`;
 const seg=(p,opts,nom)=>`<div class="seg" role="group" aria-label="${esc(nom)}">${Object.entries(opts).map(([v,l])=>`<button type="button" data-set="${p}" data-v="${v}" aria-pressed="${lire(p)===v}">${l}</button>`).join('')}</div>`;
 const remarque=p=>`<details class="rem" ${lire(p)?'open':''}><summary>Remarque</summary><input data-b="${p}" value="${esc(lire(p))}" aria-label="Remarque" autocomplete="off"></details>`;
-const element=(nom,p,plus='')=>`<div class="el"><b>${nom}</b>${seg(p+'.etat',ETATS,nom)}${plus}${remarque(p+'.rem')}</div>`;
+const EPA={present:'Présent',absent:'Absent'};
+const element=(nom,p,plus='',etats=ETATS)=>`<div class="el"><b>${nom}</b>${seg(p+'.etat',etats,nom)}${plus}${remarque(p+'.rem')}</div>`;
 const dfr=d=>d?d.split('-').reverse().join('/'):'';
 function demander(txt,oui,suite){const d=$('#dlg');d.innerHTML=`<p>${esc(txt)}</p><div class="ligne"><button class="btn sec" id="non">Annuler</button><button class="btn sup" id="oui">${oui}</button></div>`;
  d.showModal();$('#non').onclick=()=>d.close();$('#oui').onclick=()=>{d.close();suite()}}
@@ -334,13 +336,13 @@ const cb=(a,t,l)=>`<button class="btn sec" data-a="${a}" data-t="${t}">${l}</but
 const coche=(lib,p,plus='')=>`<div class="el"><label class="coche"><input type="checkbox" data-c="${p}" ${lire(p)?'checked':''}><span>${lib}</span></label>${plus}</div>`;
 const fin=(sup)=>`<button class="btn sec" data-a="dup" data-id="${CX.E.e.id}">Dupliquer</button><button class="btn sup" data-a="supE">${sup}</button>`;
 /* Remarques en un appui : un seul choix par groupe, le reste de la remarque est conservé. */
-const RAP={doigt:[['Doigt de gant 100 mm','sonde et doigt de gant 100 mm'],['Doigt de gant 50 mm','sonde et doigt de gant 50 mm']],servo:[['Servomoteur fourni par le lot plomberie','servomoteur fourni par le lot plomberie']]};
+const RAP={doigt:[['Doigt de gant 100 mm','sonde + doigt de gant 100 mm'],['Doigt de gant 50 mm','sonde + doigt de gant 50 mm']],servo:[['Servomoteur fourni par le lot plomberie','servomoteur fourni par le lot plomberie']]};
 const morceaux=t=>t.split(', ').filter(Boolean);
 const boutons=(q,v,g)=>`<div class="rap">${RAP[g].map(([l,t])=>`<button type="button" data-a="rap" data-p="${q}" data-g="${g}" data-v="${t}" aria-pressed="${morceaux(v||'').includes(t)}">${l}</button>`).join('')}</div>`;
-const rapide=(p,g)=>{const e=lire(p);return e.etat==='ajout'?boutons(p+'.rem',e.rem,g):''};
-const sansRap=t=>morceaux(t||'').filter(x=>!Object.values(RAP).flat().some(y=>y[1]===x)).join(', ');
+const rapide=(p,g)=>{const e=lire(p);return(g==='doigt'?on(e):e.etat==='ajout')?boutons(p+'.rem',e.rem,g):''};
+const sansRap=(t,gr)=>morceaux(t||'').filter(x=>!gr.flatMap(k=>RAP[k]).some(y=>y[1]===x)).join(', ');
 const quest=(l,p,ch)=>`<p class="doux" style="margin:8px 0 6px">${l}</p>${seg(p,ch,l)}`;
-const doigtRcu=(g,k)=>g.type==='rcu'&&g.etat==='ajout'&&/^s(dep|ret)$/.test(k)&&g.opt[k];
+const doigtRcu=(g,k)=>g.type==='rcu'&&on(g)&&/^s(dep|ret)$/.test(k)&&g.opt[k];
 function vGen(){const g=CX.E.e,p=CX.p;
  $('#vue').innerHTML=`<div class="carte">${champ('Nom',p+'nom',{ph:CX.E.nom})}${champ('Marque et modèle',p+'modele')}${champ('Puissance (kW)',p+'kw',{mode:'decimal'})}${seg(p+'etat',{present:'Présent',ajout:'À ajouter'},'État')}</div>
  <h2>Éléments présents</h2><div class="carte">${GEN[g.type].opts.map(([k,l])=>coche(l,p+'opt.'+k,k==='v2v'&&g.opt.v2v?quest('Fin de course sur la vanne ?',p+'fdc',ON):k==='rec'&&g.opt.rec?champRef('Référence de la pompe',p+'refRec','simple'):doigtRcu(g,k)?boutons(p+'opt.'+k+'r',g.opt[k+'r'],'doigt'):'')).join('')}</div>
@@ -358,8 +360,8 @@ function vCta(){const u=CX.E.e,p=CX.p;
 function vCircuit(){const c=CX.E.e,p=CX.p,ecs=c.type==='ECS';
  const v=c.v3v.etat==='present'||c.v3v.etat==='ajout'?`<p class="doux" style="margin:10px 0 6px">Commande de la vanne</p>${seg(p+'v3v.cmd',{'010':'0-10 V','3pts':'3 points'},'Commande de la vanne')}`:'';
  $('#vue').innerHTML=`<div class="carte">${champ('Nom du circuit',p+'nom',{ph:'Radiateurs aile nord'})}<label class="ch">Type<select data-b="${p}type" data-re="1"><option value="">À choisir</option>${CIRC.map(t=>`<option ${t===c.type?'selected':''}>${t}</option>`).join('')}</select></label></div>
- <div class="carte">${element('Pompe',p+'pompe',on(c.pompe)?quest('Pompe simple ou double ?',p+'pompe.type',{simple:'Simple',double:'Double'})+(c.pompe.type?champRef('Référence de la pompe',p+'pompe.ref',c.pompe.type):''):'')}
- ${element('Vanne 3 voies',p+'v3v',v+rapide(p+'v3v','servo'))}${element('Sonde départ',p+'sdep',rapide(p+'sdep','doigt'))}${element('Sonde retour',p+'sret',rapide(p+'sret','doigt'))}${ecs?element('Ballon de stockage',p+'ecs.ballon')+(on(c.ecs.ballon)?element('Sonde ballon',p+'ecs.sbal',rapide(p+'ecs.sbal','doigt')):c.ecs.ballon.etat==='absent'?element('Skid de production instantanée (Modbus)',p+'ecs.skid',on(c.ecs.skid)?champRef('Référence du skid',p+'ecs.skid.ref','skid'):''):'')+element('Sonde départ production ECS',p+'ecs.sprod',rapide(p+'ecs.sprod','doigt'))+element('Pompe de bouclage',p+'ecs.pbou',on(c.ecs.pbou)?champRef('Référence de la pompe',p+'ecs.pbou.ref','simple'):'')+element('Sonde retour bouclage',p+'ecs.sbou',rapide(p+'ecs.sbou','doigt')):''}${c.type==='Plancher chauffant'?element('Thermostat de surchauffe',p+'surch'):''}${element('Compteur d\'énergie (Modbus)',p+'cpt',on(c.cpt)?champRef('Marque et modèle du compteur',p+'cpt.ref','energie')+quest('Carte de communication Modbus',p+'cpt.carte',CARTE):'')}</div>
+ <div class="carte">${element('Pompe',p+'pompe',on(c.pompe)?quest('Pompe simple ou double ?',p+'pompe.type',{simple:'Simple',double:'Double'})+(c.pompe.type?champRef('Référence de la pompe',p+'pompe.ref',c.pompe.type):''):'',EPA)}
+ ${element('Vanne 3 voies',p+'v3v',v+rapide(p+'v3v','servo'))}${element('Sonde départ',p+'sdep',rapide(p+'sdep','doigt'))}${element('Sonde retour',p+'sret',rapide(p+'sret','doigt'))}${ecs?element('Ballon de stockage',p+'ecs.ballon')+(on(c.ecs.ballon)?element('Sonde ballon',p+'ecs.sbal',rapide(p+'ecs.sbal','doigt')):c.ecs.ballon.etat==='absent'?element('Skid de production instantanée (Modbus)',p+'ecs.skid',on(c.ecs.skid)?champRef('Référence du skid',p+'ecs.skid.ref','skid'):''):'')+element('Sonde départ production ECS',p+'ecs.sprod',rapide(p+'ecs.sprod','doigt'))+element('Pompe de bouclage',p+'ecs.pbou',on(c.ecs.pbou)?champRef('Référence de la pompe',p+'ecs.pbou.ref','simple'):'',EPA)+element('Sonde retour bouclage',p+'ecs.sbou',rapide(p+'ecs.sbou','doigt')):''}${c.type==='Plancher chauffant'?element('Thermostat de surchauffe',p+'surch'):''}${element('Compteur d\'énergie (Modbus)',p+'cpt',on(c.cpt)?champRef('Marque et modèle du compteur',p+'cpt.ref','energie')+quest('Carte de communication Modbus',p+'cpt.carte',CARTE):'')}</div>
  <div class="carte">${zone('Remarque sur le circuit',p+'rem')}</div>
  `+fin('Supprimer ce circuit')}
 function vPoints(){const P=points(R),U=ents(R),g=new Map();
@@ -441,7 +443,7 @@ function oublier(ids,vers){R.plus=R.plus.filter(p=>!ids.includes(p.cid));const d
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!R)return;const s=b.dataset;
  if(verrou()&&s.set!=='statut'&&s.a!=='xlsx')return;
  const foc=()=>{rendre();[...document.querySelectorAll('button')].find(x=>x.dataset.set===s.set&&x.dataset.v===s.v)?.focus({preventScroll:true})};
- if(s.set){if(s.set.endsWith('.etat')&&lire(s.set)==='ajout'){const q=s.set.replace(/etat$/,'rem'),v=lire(q);if(v&&sansRap(v)!==v)ecrire(q,sansRap(v))}if(s.set.endsWith('pompe.type')&&lire(s.set)!==s.v){const q=s.set.replace(/type$/,'ref'),v=lire(q);if(v&&!connue(s.v,v))ecrire(q,'')}ecrire(s.set,lire(s.set)===s.v&&s.set!=='statut'&&!/\.(vitc|thc)$/.test(s.set)?null:s.v);foc();return}
+ if(s.set){if(s.set.endsWith('.etat')&&lire(s.set)){const q=s.set.replace(/etat$/,'rem'),v=lire(q),n=v&&sansRap(v,s.v==='ajout'&&lire(s.set)!=='ajout'?[]:s.v==='present'&&lire(s.set)!=='present'?['servo']:['servo','doigt']);if(v&&n!==v)ecrire(q,n)}if(s.set.endsWith('pompe.type')&&lire(s.set)!==s.v){const q=s.set.replace(/type$/,'ref'),v=lire(q);if(v&&!connue(s.v,v))ecrire(q,'')}ecrire(s.set,lire(s.set)===s.v&&s.set!=='statut'&&!/\.(vitc|thc)$/.test(s.set)?null:s.v);foc();return}
  const go=v=>{sauver();location.hash=`#/r/${R.id}/`+v};
  switch(s.a){
  case'rap':{const t=morceaux(lire(s.p)||'').filter(x=>!RAP[s.g].some(y=>y[1]===x));if(b.getAttribute('aria-pressed')!=='true')t.unshift(s.v);ecrire(s.p,t.join(', '));rendre();document.querySelector(`[data-a=rap][data-p="${s.p}"][data-v="${s.v}"]`)?.focus({preventScroll:true});break}
