@@ -144,7 +144,7 @@ const REFS={simple:['Grundfos Alpha 2'],
  double:['Grundfos Magna 3 D 32-60','Grundfos Magna 3 D 32-80','Grundfos Magna 3 D 32-100','Grundfos Magna 3 D 40-80 F','Grundfos Magna 3 D 40-100 F','Grundfos Magna 3 D 40-120 F','Grundfos Magna 3 D 50-100 F','Grundfos Magna 3 D 65-80 F'],
  skid:['Atlantic Rubis Evo'],pot:['Magnet Evo 04'],eau:['Itron Cyble M-Bus'],energie:['Itron CF Echo II']};
 const CLR='releve-gtb:refs',net=t=>t.toLowerCase().replace(/[^a-z0-9]/g,'');
-function mesRefs(){try{return{simple:[],double:[],skid:[],pot:[],eau:[],energie:[],...JSON.parse(localStorage.getItem(CLR)||'{}')}}catch(e){return{simple:[],double:[],skid:[],pot:[],eau:[],energie:[]}}}
+function mesRefs(){const m=Object.fromEntries(Object.keys(REFS).map(k=>[k,[]]));try{const d=JSON.parse(localStorage.getItem(CLR)||'{}');for(const k in m)if(Array.isArray(d[k]))m[k]=d[k].filter(x=>typeof x==='string'&&!REFS[k].some(y=>net(y)===net(x)))}catch(e){}return m}
 const majRefs=m=>{try{localStorage.setItem(CLR,JSON.stringify(m))}catch(e){alerte('La référence n\'a pas pu être retenue pour les prochains relevés.')}};
 const connue=(l,v)=>[...REFS[l],...mesRefs()[l]].some(x=>net(x)===net(v));
 function retenir(l,v){v=v.trim();if(!net(v)||connue(l,v))return;const m=mesRefs();m[l].push(v);majRefs(m)}
@@ -294,7 +294,7 @@ function rendre(){
  if(verrou())verrouiller();
  scrollTo(0,change?0:y)}
 function verrouiller(){const v=$('#vue');
- v.querySelectorAll('input,select,textarea,button').forEach(x=>{if(x.dataset.set==='statut'||x.dataset.a==='xlsx')return;if(x.dataset.a&&x.dataset.a!=='pt')x.hidden=true;else x.disabled=true});
+ v.querySelectorAll('input,select,textarea,button').forEach(x=>{if(x.dataset.set==='statut'||x.dataset.a==='xlsx'||x.dataset.s)return;if(x.dataset.a&&x.dataset.a!=='pt')x.hidden=true;else x.disabled=true});
  v.insertAdjacentHTML('afterbegin',`<p class="verrou">Relevé terminé, modifications bloquées. <a href="#/r/${R.id}/site">Repasse-le en cours</a> dans l'onglet Site pour le modifier.</p>`)}
 function tete(t,s,lien,lib){$('#tete').innerHTML=`<header>${lien?`<a href="${lien}">‹ ${lib}</a>`:''}<div><h1>${esc(t)}</h1>${s?`<p>${esc(s)}</p>`:''}</div></header>`}
 let pret=false;
@@ -302,7 +302,7 @@ function etatHL(){const e=$('#hl');if(e)e.textContent=pret?'Prête à fonctionne
 function vListe(){tete('Relevé GTB','Mes relevés');const l=tous();
  $('#vue').innerHTML=`<a class="btn" style="text-align:center;text-decoration:none;padding-top:14px" href="#/nouveau">Nouveau relevé</a>`+
  (l.length?l.map(r=>`<a class="carte" href="#/r/${r.id}/site"><strong>${esc(r.site||'Site sans nom')}</strong><div class="doux">${esc([r.commune,dfr(r.date)].filter(Boolean).join(' · '))}</div><div class="doux">${r.statut==='fini'?'Terminé':'En cours'} · ${r.locaux.length} ${r.locaux.length>1?'locaux':'local'} · ${total(points(r))} points</div></a>`).join('')
- :'<p class="doux">Aucun relevé pour le moment. Crée le premier avant d\'aller sur site.</p>')+blocSauv(l)+'<p class="doux" id="hl"></p>';etatHL()}
+ :'<p class="doux">Aucun relevé pour le moment. Crée le premier avant d\'aller sur site.</p>')+blocSauv(l)+blocMat()+'<p class="doux" id="hl"></p>';etatHL()}
 const listeCom=()=>`<datalist id="com">${[...new Set(tous().map(r=>r.commune).filter(Boolean))].map(c=>`<option value="${esc(c)}">`).join('')}</datalist>`;
 function vNouveau(){tete('Nouveau relevé','','#/','Relevés');const d=new Date(),j=new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
  $('#vue').innerHTML=`<form id="nv" class="carte"><label class="ch">Site<input name="site" required autocomplete="off"></label><label class="ch">Commune<input name="commune" list="com" autocomplete="off"></label>${listeCom()}<label class="ch">Date<input name="date" type="date" value="${j}"></label><button class="btn">Créer le relevé</button></form>`;
@@ -381,7 +381,7 @@ function fichePoint(p){const neuf=!p;p=p||{equip:'',point:'',type:'TS',signal:''
   fin()};
  if(!neuf)$('#ret').onclick=()=>{if(p.manuel)R.plus=R.plus.filter(x=>x.key!==p.key);else R.sup.push(p.key);fin()};
  if(p.modifie)$('#orig').onclick=()=>{delete R.mod[p.key];fin()}}
-function vExport(){const m=manques(R),n=total(points(R));$('#vue').innerHTML=`<button class="btn" data-a="xlsx">Exporter en Excel</button><p class="doux" id="fait" role="status">${n} points. Le fichier arrive dans les téléchargements du téléphone.</p>
+function vExport(){const m=manques(R),n=total(points(R));$('#vue').innerHTML=`<button class="btn" data-a="xlsx">Exporter en Excel</button>${partageable()?'<button class="btn sec" data-s="partXlsx">Partager l\'Excel</button>':''}<p class="doux" id="fait" role="status">${n} points. Le fichier arrive dans les téléchargements du téléphone.</p>
  <h2>Reste à relever</h2><div class="carte">${m.length?`<ul style="margin:0;padding-left:20px">${m.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'Tout est renseigné.'}</div>`}
 
 /* ---------- Sauvegarde et restauration ---------- */
@@ -390,8 +390,18 @@ const derniere=()=>{try{return+localStorage.getItem(CLS)||0}catch(e){return 0}};
 const noterSauv=()=>{try{localStorage.setItem(CLS,Date.now())}catch(e){}if(!R&&location.hash.length<3)rendre()};
 function fichierSauv(ext){const d=new Date(),j=new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,16).replace('T','_').replace(':','h');
  return new File([JSON.stringify({app:'releve-gtb',format:1,date:d.toISOString(),releves:tous(),refs:mesRefs()})],`Sauvegarde_releves_${j}.${ext}`,{type:ext==='json'?'application/json':'text/plain'})}
-/* Certains navigateurs refusent de partager un .json : même contenu en .txt dans ce cas. */
-const partageable=()=>['json','txt'].find(x=>{try{return navigator.canShare?.({files:[new File(['{}'],'a.'+x,{type:x==='json'?'application/json':'text/plain'})]})}catch(e){return false}});
+/* Partage : la sauvegarde part en .txt, car beaucoup de navigateurs refusent le .json. Si l'envoi est refusé, le fichier est enregistré. */
+const partageable=()=>{try{return!!navigator.share&&!!navigator.canShare?.({files:[new File(['a'],'a.txt',{type:'text/plain'})]})}catch(e){return false}};
+async function partager(f,titre){try{await navigator.share({files:[f],title:titre});return true}
+ catch(x){if(x.name==='AbortError')return false;telecharger(f,f.name);dire(`Le téléphone refuse le partage direct de ce fichier. Il est dans tes téléchargements : ${f.name}. Partage-le depuis là.`);return true}}
+/* Matériels saisis à la main, à intégrer à l'appli. Aucun nom de site. */
+const LREF={simple:'Pompes simples',double:'Pompes doubles',skid:'Skids ECS',pot:'Pots à boue',eau:'Compteurs d\'eau',energie:'Compteurs d\'énergie'};
+function materiels(){const G=new Map(),a=(t,...v)=>{const x=v.map(y=>String(y||'').trim()).filter(Boolean).join(' ');if(!net(x))return;if(!G.has(t))G.set(t,[]);const l=G.get(t);if(!l.some(y=>net(y)===net(x)))l.push(x)};
+ const m=mesRefs();for(const k in m)m[k].forEach(x=>a(LREF[k],x));
+ for(const r of tous())for(const L of r.locaux){a('Régulateurs',L.regul.marque,L.regul.modele);(L.gen||[]).forEach(g=>a(GEN[g.type].lib+' : marque et modèle',g.modele));(L.units||[]).forEach(u=>a('CTA : marque et modèle',u.modele));L.autres.forEach(u=>a(AUT[u.type].lib+' : marque et modèle',u.modele))}
+ return G}
+function fichierMat(){const j=new Date().toISOString().slice(0,10);return new File(['\ufeffNouveaux matériels à ajouter dans l\'appli Relevé GTB\r\n'+[...materiels()].map(([t,l])=>`\r\n${t}\r\n${l.map(x=>'- '+x).join('\r\n')}\r\n`).join('')],`Nouveaux_materiels_${j}.txt`,{type:'text/plain'})}
+function blocMat(){const n=[...materiels().values()].reduce((a,l)=>a+l.length,0);return n?`<h2>Nouveaux matériels</h2><div class="carte"><p class="doux">${n} matériel${n>1?'s':''} saisi${n>1?'s':''} à la main. Envoie ce fichier à Claude pour ${n>1?'les':'l\''} ajouter à l'appli.</p>${partageable()?'<button class="btn" data-s="partMat">Partager la liste</button>':''}<button class="btn sec" data-s="enrMat" style="margin:0">Enregistrer la liste</button></div>`:''}
 function blocSauv(l){const t=derniere(),n=l.filter(r=>(r.maj||0)>t).length;
  return`<h2>Sauvegarde</h2><div class="carte">${l.length?`<p class="${n?'aj':'doux'}">${n?`${n} relevé${n>1?'s':''} modifié${n>1?'s':''} depuis la dernière sauvegarde.`:'Tout est sauvegardé.'}</p>${t?`<p class="doux">Dernière sauvegarde : ${new Date(t).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})}</p>`:''}${partageable()?'<button class="btn" data-s="partager">Partager la sauvegarde</button>':''}<button class="btn sec" data-s="enregistrer">Enregistrer le fichier</button>`:''}<button class="btn sec" data-s="restaurer" style="margin:0">Restaurer une sauvegarde</button><input type="file" id="fsauv" accept=".json,.txt,application/json,text/plain" hidden></div>`}
 function dire(t){const d=$('#dlg');d.innerHTML=`<p>${esc(t)}</p><button class="btn" id="non">Fermer</button>`;if(!d.open)d.showModal();$('#non').onclick=()=>d.close()}
@@ -413,7 +423,10 @@ document.addEventListener('change',e=>{if(e.target.id==='fsauv'&&e.target.files[
 document.addEventListener('click',async e=>{const a=e.target.closest('[data-s]')?.dataset.s;if(!a)return;
  if(a==='restaurer')$('#fsauv').click();
  if(a==='enregistrer'){const f=fichierSauv('json');telecharger(f,f.name);noterSauv()}
- if(a==='partager')try{await navigator.share({files:[fichierSauv(partageable())],title:'Sauvegarde Relevé GTB'});noterSauv()}catch(x){if(x.name!=='AbortError')dire('Le partage a échoué. Utilise « Enregistrer le fichier ».')}});
+ if(a==='partager'&&await partager(fichierSauv('txt'),'Sauvegarde Relevé GTB'))noterSauv();
+ if(a==='partMat')partager(fichierMat(),'Nouveaux matériels');
+ if(a==='enrMat'){const f=fichierMat();telecharger(f,f.name)}
+ if(a==='partXlsx'&&R){let f;try{const b=faireXlsx(R);f=new File([b],nomXlsx(R),{type:b.type})}catch(x){return alerte('Export impossible : '+x.message)}partager(f,nomXlsx(R))}});
 
 /* ---------- Actions ---------- */
 document.addEventListener('change',e=>{const c=e.target.dataset?.c;if(c&&R){ecrire(c,e.target.checked);rendre();document.querySelector(`[data-c="${c}"]`)?.focus({preventScroll:true})}});
@@ -445,12 +458,13 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||
  case'pt':fichePoint(points(R).find(p=>p.key===s.k));break;
  case'addP':fichePoint(null);break;
  case'retab':R.sup=[];sauver();rendre();break;
- case'xlsx':try{const n='LISTE_DE_POINTS_'+fic(R.site)+'_'+(R.date||'sans-date')+'.xlsx';telecharger(faireXlsx(R),n);$('#fait').textContent='Fichier créé : '+n}
+ case'xlsx':try{const n=nomXlsx(R);telecharger(faireXlsx(R),n);$('#fait').textContent='Fichier créé : '+n}
   catch(x){alerte('Export impossible : '+x.message)}}});
 
 /* ---------- Fichiers Office, sans bibliothèque ---------- */
 const fic=s=>(s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'')||'Site').slice(0,60);
 const X=s=>esc(String(s??'').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g,'').replace(/[\ud800-\udbff](?![\udc00-\udfff])/g,''));
+const nomXlsx=r=>'LISTE_DE_POINTS_'+fic(r.site)+'_'+(r.date||'sans-date')+'.xlsx';
 function telecharger(b,n){const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),6e4)}
 const TCRC=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n>>>0});
 function zip(fs,mime){const enc=new TextEncoder(),loc=[],cen=[];let off=0;const d=new Date(),dt=((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate(),tm=(d.getHours()<<11)|(d.getMinutes()<<5);
