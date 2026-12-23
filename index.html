@@ -19,7 +19,8 @@ body{margin:0;background:var(--fond);color:var(--encre);font:16px/1.45 system-ui
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;touch-action:manipulation}
 :focus-visible{outline:3px solid var(--action);outline-offset:2px}
-header{position:sticky;top:0;z-index:5;background:var(--barre);color:var(--surbarre);padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;gap:12px;align-items:center;min-height:60px}
+html{scroll-padding:130px 0 90px}#tete{position:sticky;top:0;z-index:5}
+header{background:var(--barre);color:var(--surbarre);padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;gap:12px;align-items:center;min-height:60px}
 header h1{font-size:19px;line-height:1.2;margin:0;overflow-wrap:anywhere}
 header p{margin:0;font-size:14px;opacity:.85}
 header a{color:inherit;text-decoration:none;font-size:15px;padding:12px 12px 12px 0;white-space:nowrap}
@@ -43,7 +44,7 @@ label.ch input,label.ch select,label.ch textarea,.rem input{display:block;width:
 .seg [data-v=present]{--c:var(--ok)}.seg [data-v=ajout]{--c:var(--ajout)}.seg [data-v=absent]{--c:var(--non)}
 .seg button:focus-visible{outline-offset:-4px}
 .coche{display:flex;align-items:center;gap:14px;min-height:48px;cursor:pointer}.coche input{width:28px;height:28px;margin:0;flex:none;accent-color:var(--ok)}
-.sous{display:flex;gap:4px;margin:0 0 14px;border-bottom:1px solid var(--trait)}.sous a{flex:1;text-align:center;padding:13px 4px 10px;color:var(--doux);text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-1px}.sous a[aria-current]{color:var(--action);border-color:var(--action);font-weight:700}
+.sous{display:flex;gap:4px;padding:0 max(16px,calc((100vw - 648px)/2));background:var(--carte);border-bottom:1px solid var(--trait)}.sous a{flex:1;text-align:center;padding:13px 4px 10px;color:var(--doux);text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-1px}.sous a[aria-current]{color:var(--action);border-color:var(--action);font-weight:700}
 .prec{margin-left:42px}.prec .el{border:0;padding:0}.prec .coche input{width:24px;height:24px}
 .plb{margin-top:8px}.plb .el{border:0;padding:0}.plb .coche input{width:24px;height:24px}
 .rap{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.rap button{min-height:48px;padding:8px 14px;border:1px solid var(--trait);border-radius:24px;background:var(--fond);font-size:15px}.rap button[aria-pressed=true]{background:var(--action);border-color:var(--action);color:var(--suraction);font-weight:600}
@@ -284,7 +285,8 @@ function situer(){const [,a,id,o='site',x,sous]=(location.hash||'#/').split('/')
 function titre(){const u=`#/r/${CX.id}/`;
  if(CX.E){const q=equips(CX.L).find(y=>y.e===CX.E.e);tete(q.nom,nomLoc(CX.L),u+'l/'+CX.L.id+'/equip','Équipements')}
  else if(CX.L)tete(nomLoc(CX.L),R.site,u+'locaux','Locaux');
- else tete(R.site||'Site sans nom',R.commune,'#/','Relevés')}
+ else tete(R.site||'Site sans nom',R.commune,'#/','Relevés')
+ if(CX.L)$('#tete').insertAdjacentHTML('beforeend',sousnav())}
 function rendre(){
  const h=location.hash,change=h!==route;route=h;const y=scrollY,[,a,id]=(h||'#/').split('/');
  if($('#dlg').open)$('#dlg').close();
@@ -324,8 +326,8 @@ const fiche=(lien,nom,s,dup)=>dup?`<div class="carte"><a href="${lien}" style="d
 const nb=(n,un,des)=>n?n+' '+(n>1?des:un):'';
 function vLocaux(){$('#vue').innerHTML='<button class="btn" data-a="ajoutL">Ajouter un local technique</button>'+avertD()+(R.locaux.map(L=>fiche(`#/r/${R.id}/l/${L.id}/general`,nomLoc(L),
   [nb((L.gen||[]).length,'générateur','générateurs'),nb((L.circuits||[]).length,'circuit','circuits'),nb((L.units||[]).length,'CTA','CTA'),nb(L.autres.length,'autre équipement','autres équipements')].filter(Boolean).join(' · ')||'Aucun équipement')).join('')||vide('Aucun local. Ajoute une chaufferie ou un local CTA.'))}
-const sousnav=()=>`<div class="sous">${[['general','Généralités'],['equip','Équipements']].map(([k,l])=>`<a href="#/r/${R.id}/l/${CX.L.id}/${k}" ${k===CX.sous?'aria-current="page"':''}>${l}</a>`).join('')}</div>`;
-function vLocal(){const p=CX.p,g=p+'regul.';$('#vue').innerHTML=sousnav()+`<div class="carte">${champ('Nom du local',p+'nom')}${zone('Remarque',p+'rem')}</div>`+
+const sousnav=()=>`<div class="sous">${[['general','Généralités'],['equip','Équipements']].map(([k,l])=>`<a href="#/r/${R.id}/l/${CX.L.id}/${k}" ${k===(CX.E?'equip':CX.sous)?'aria-current="page"':''}>${l}</a>`).join('')}</div>`;
+function vLocal(){const p=CX.p,g=p+'regul.';$('#vue').innerHTML=`<div class="carte">${champ('Nom du local',p+'nom')}${zone('Remarque',p+'rem')}</div>`+
  `<h2>Généralités</h2><div class="carte">${element('Écran Distech ECY-Display',p+'ecran',on(CX.L.ecran)?quest('Taille de l\'écran',p+'ecran.taille',ECRAN):'')}`+(CX.L.type==='chauf'?`${element('Pressostat',p+'pressostat',casePl(p+'pressostat'))}${element('Capteur de pression d\'eau analogique',p+'capteur',casePl(p+'capteur'))}${element('Sonde extérieure',p+'sext')}${element('Pot à boue',p+'pot',on(CX.L.pot)?champRef('Modèle du pot à boue',p+'pot.ref','pot'):'')}</div>
  <h2>Comptage</h2><div class="carte">${element('Compteur d\'eau remplissage (M-Bus)',p+'crem',on(CX.L.crem)?champRef('Marque et modèle du compteur',p+'crem.ref','eau')+casePl(p+'crem'):'')}${element('Compteur d\'eau consommation ECS (M-Bus)',p+'cecs',on(CX.L.cecs)?champRef('Marque et modèle du compteur',p+'cecs.ref','eau')+casePl(p+'cecs'):'')}</div>`:'</div>')+
  `<h2>Régulation en place</h2><div class="carte">${seg(g+'etat',EPA,'Régulation')}<p></p>${champ('Marque',g+'marque')}${champ('Modèle',g+'modele')}${champ('Protocole',g+'protocole',{ph:'BACnet, Modbus...'})}
@@ -334,7 +336,7 @@ function vLocal(){const p=CX.p,g=p+'regul.';$('#vue').innerHTML=sousnav()+`<div 
 const res=c=>{const q=c.pompe;return(c.type||'Type à renseigner')+' · '+(!q.etat?'pompe à relever':on(q)?'pompe '+(q.type||'à préciser'):'sans pompe')};
 const coches=(o,l)=>nb(l.filter(([k])=>o[k]).length,'élément coché','éléments cochés')||'éléments à relever';
 function vEquips(){const L=CX.L,Q=equips(L),l=(a,t,f)=>{const x=Q.filter(q=>q.arr===a);return x.length?(t?`<h2>${t}</h2>`:'')+x.map(q=>fiche(`#/r/${R.id}/e/${q.e.id}`,q.nom,f(q.e),q.e.id)).join(''):''};
- $('#vue').innerHTML=sousnav()+'<button class="btn" data-a="ajoutE">Ajouter un équipement</button>'+avertD(L)+
+ $('#vue').innerHTML='<button class="btn" data-a="ajoutE">Ajouter un équipement</button>'+avertD(L)+
  l('gen','Générateurs',g=>GEN[g.type].lib+' · '+coches(g.opt,GEN[g.type].opts))+l('circuits','Circuits',res)+l('units','CTA',u=>coches(u.opt,CTAO))+l('autres','Autres équipements',u=>{const d=AUT[u.type];return[d.nb?nb(qte(u),...d.un):d.lib,d.req&&coches(u.opt,d.opts)].filter(Boolean).join(' · ')})+(Q.length?'':vide('Aucun équipement dans ce local.'))}
 function choix(html){const d=$('#dlg');d.innerHTML='<h2>Ajouter</h2>'+html+'<button class="btn sec" style="border-color:transparent;margin:0" data-a="ferme">Annuler</button>';d.showModal()}
 const cb=(a,t,l)=>`<button class="btn sec" data-a="${a}" data-t="${t}">${l}</button>`,ct=t=>`<p class="doux" style="margin:8px 0">${t}</p>`;
