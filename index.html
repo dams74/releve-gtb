@@ -302,7 +302,7 @@ function etatHL(){const e=$('#hl');if(e)e.textContent=pret?'Prête à fonctionne
 function vListe(){tete('Relevé GTB','Mes relevés');const l=tous();
  $('#vue').innerHTML=`<a class="btn" style="text-align:center;text-decoration:none;padding-top:14px" href="#/nouveau">Nouveau relevé</a>`+
  (l.length?l.map(r=>`<a class="carte" href="#/r/${r.id}/site"><strong>${esc(r.site||'Site sans nom')}</strong><div class="doux">${esc([r.commune,dfr(r.date)].filter(Boolean).join(' · '))}</div><div class="doux">${r.statut==='fini'?'Terminé':'En cours'} · ${r.locaux.length} ${r.locaux.length>1?'locaux':'local'} · ${total(points(r))} points</div></a>`).join('')
- :'<p class="doux">Aucun relevé pour le moment. Crée le premier avant d\'aller sur site.</p>')+'<p class="doux" id="hl"></p>';etatHL()}
+ :'<p class="doux">Aucun relevé pour le moment. Crée le premier avant d\'aller sur site.</p>')+blocSauv(l)+'<p class="doux" id="hl"></p>';etatHL()}
 const listeCom=()=>`<datalist id="com">${[...new Set(tous().map(r=>r.commune).filter(Boolean))].map(c=>`<option value="${esc(c)}">`).join('')}</datalist>`;
 function vNouveau(){tete('Nouveau relevé','','#/','Relevés');const d=new Date(),j=new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
  $('#vue').innerHTML=`<form id="nv" class="carte"><label class="ch">Site<input name="site" required autocomplete="off"></label><label class="ch">Commune<input name="commune" list="com" autocomplete="off"></label>${listeCom()}<label class="ch">Date<input name="date" type="date" value="${j}"></label><button class="btn">Créer le relevé</button></form>`;
@@ -383,6 +383,37 @@ function fichePoint(p){const neuf=!p;p=p||{equip:'',point:'',type:'TS',signal:''
  if(p.modifie)$('#orig').onclick=()=>{delete R.mod[p.key];fin()}}
 function vExport(){const m=manques(R),n=total(points(R));$('#vue').innerHTML=`<button class="btn" data-a="xlsx">Exporter en Excel</button><p class="doux" id="fait" role="status">${n} points. Le fichier arrive dans les téléchargements du téléphone.</p>
  <h2>Reste à relever</h2><div class="carte">${m.length?`<ul style="margin:0;padding-left:20px">${m.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'Tout est renseigné.'}</div>`}
+
+/* ---------- Sauvegarde et restauration ---------- */
+const CLS='releve-gtb:sauvegarde';
+const derniere=()=>{try{return+localStorage.getItem(CLS)||0}catch(e){return 0}};
+const noterSauv=()=>{try{localStorage.setItem(CLS,Date.now())}catch(e){}if(!R&&location.hash.length<3)rendre()};
+function fichierSauv(ext){const d=new Date(),j=new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,16).replace('T','_').replace(':','h');
+ return new File([JSON.stringify({app:'releve-gtb',format:1,date:d.toISOString(),releves:tous(),refs:mesRefs()})],`Sauvegarde_releves_${j}.${ext}`,{type:ext==='json'?'application/json':'text/plain'})}
+/* Certains navigateurs refusent de partager un .json : même contenu en .txt dans ce cas. */
+const partageable=()=>['json','txt'].find(x=>{try{return navigator.canShare?.({files:[new File(['{}'],'a.'+x,{type:x==='json'?'application/json':'text/plain'})]})}catch(e){return false}});
+function blocSauv(l){const t=derniere(),n=l.filter(r=>(r.maj||0)>t).length;
+ return`<h2>Sauvegarde</h2><div class="carte">${l.length?`<p class="${n?'aj':'doux'}">${n?`${n} relevé${n>1?'s':''} modifié${n>1?'s':''} depuis la dernière sauvegarde.`:'Tout est sauvegardé.'}</p>${t?`<p class="doux">Dernière sauvegarde : ${new Date(t).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})}</p>`:''}${partageable()?'<button class="btn" data-s="partager">Partager la sauvegarde</button>':''}<button class="btn sec" data-s="enregistrer">Enregistrer le fichier</button>`:''}<button class="btn sec" data-s="restaurer" style="margin:0">Restaurer une sauvegarde</button><input type="file" id="fsauv" accept=".json,.txt,application/json,text/plain" hidden></div>`}
+function dire(t){const d=$('#dlg');d.innerHTML=`<p>${esc(t)}</p><button class="btn" id="non">Fermer</button>`;if(!d.open)d.showModal();$('#non').onclick=()=>d.close()}
+/* Un relevé reçu d'un fichier est contrôlé avant d'être accepté. */
+function releveValide(r){try{if(!r||typeof r!=='object'||!(Array.isArray(r.locaux)||r.chauf))return null;
+ const ids=o=>{if(o&&typeof o==='object')for(const [k,v] of Object.entries(o)){if((k==='id'||k==='cid'||k==='key')&&!/^[\w.-]*$/.test(String(v)))throw 0;ids(v)}};ids(r);
+ if(!/^\w+$/.test(r.id))return null;if([...Object.keys(r.mod),...r.sup].some(k=>!/^[\w.-]+$/.test(k)))return null;
+ const m=migrer(JSON.parse(JSON.stringify(r)));if(m.locaux.some(L=>!LOC[L.type]))return null;
+ if(points(m,true).some(p=>!TYPES[p.type]))return null;faireXlsx(m);return m}catch(e){return null}}
+async function lireSauv(f){let d;try{d=JSON.parse(await f.text())}catch(e){return dire('Ce fichier n\'est pas une sauvegarde lisible.')}
+ if(d?.app!=='releve-gtb'||!Array.isArray(d.releves))return dire('Ce fichier ne vient pas de l\'appli Relevé GTB.');
+ const bons=d.releves.map(releveValide),abimes=bons.filter(x=>!x).length,neufs=[],recents=[];let gardes=0;
+ for(const r of bons.filter(Boolean)){const ici=charger(r.id);if(!ici)neufs.push(r);else if((r.maj||0)>(ici.maj||0))recents.push(r);else gardes++}
+ const m=mesRefs();let nr=0;for(const l in m)for(const v of Array.isArray(d.refs?.[l])?d.refs[l]:[])if(typeof v==='string'&&net(v)&&!connue(l,v)&&!m[l].some(x=>net(x)===net(v))){m[l].push(v);nr++}
+ const S=[neufs.length&&`${neufs.length} relevé(s) à ajouter : ${neufs.map(r=>r.site||'sans nom').join(', ')}.`,recents.length&&`${recents.length} relevé(s) à remplacer par la version plus récente du fichier : ${recents.map(r=>r.site||'sans nom').join(', ')}.`,gardes&&`${gardes} relevé(s) déjà à jour ici, conservé(s).`,nr&&`${nr} référence(s) à ajouter.`,abimes&&`${abimes} relevé(s) illisible(s), ignoré(s).`].filter(Boolean).join(' ');
+ if(!neufs.length&&!recents.length&&!nr)return dire('Rien à restaurer. '+S);
+ demander(S,'Restaurer',()=>{try{for(const r of[...neufs,...recents])localStorage.setItem(PFX+r.id,JSON.stringify(r));if(nr)majRefs(m);rendre();dire('Restauration terminée.')}catch(e){rendre();alerte('Restauration incomplète : la mémoire du navigateur est pleine.')}})}
+document.addEventListener('change',e=>{if(e.target.id==='fsauv'&&e.target.files[0]){const f=e.target.files[0];e.target.value='';lireSauv(f)}});
+document.addEventListener('click',async e=>{const a=e.target.closest('[data-s]')?.dataset.s;if(!a)return;
+ if(a==='restaurer')$('#fsauv').click();
+ if(a==='enregistrer'){const f=fichierSauv('json');telecharger(f,f.name);noterSauv()}
+ if(a==='partager')try{await navigator.share({files:[fichierSauv(partageable())],title:'Sauvegarde Relevé GTB'});noterSauv()}catch(x){if(x.name!=='AbortError')dire('Le partage a échoué. Utilise « Enregistrer le fichier ».')}});
 
 /* ---------- Actions ---------- */
 document.addEventListener('change',e=>{const c=e.target.dataset?.c;if(c&&R){ecrire(c,e.target.checked);rendre();document.querySelector(`[data-c="${c}"]`)?.focus({preventScroll:true})}});
