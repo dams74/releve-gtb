@@ -79,12 +79,13 @@ const TYPES={TM:'Télémesure',TS:'Télésignalisation',TA:'Téléalarme',TC:'T�
 const CIRC=['Radiateurs','Plancher chauffant','CTA','Aérothermes','ECS','Autre'];
 const el=()=>({etat:null,rem:''});
 const nvEcs=()=>({ballon:el(),skid:{...el(),ref:''},sbal:el(),sprod:el(),pbou:{...el(),ref:''},sbou:el()});
-const nvCircuit=()=>({id:uid(),nom:'',type:'',pompe:{...el(),type:null,ref:''},v3v:{...el(),cmd:null},sdep:el(),sret:el(),surch:el(),cpt:{...el(),ref:''},ecs:nvEcs(),rem:''});
+const nvCircuit=()=>({id:uid(),nom:'',type:'',pompe:{...el(),type:null,ref:''},v3v:{...el(),cmd:null},sdep:el(),sret:el(),surch:el(),cpt:{...el(),ref:'',carte:null},ecs:nvEcs(),rem:''});
 const GEN={chaudiere:{lib:'Chaudière',opts:[['cmd','Commande chaudière'],['cons','Consigne chaudière'],['def','Défaut chaudière'],['rec','Pompe de recyclage'],['v2v','Vanne 2 voies d\'isolement']]},
  rcu:{lib:'RCU',opts:[['sdep','Sonde départ'],['sret','Sonde retour'],['skid','Défaut skid chauffage']]}};
 const nvGen=t=>({id:uid(),type:t,nom:'',modele:'',kw:'',etat:'present',rem:'',opt:{},fdc:null,refRec:''});
 const nvRegul=()=>({etat:null,rem:'',marque:'',modele:'',protocole:'',di:'',do:'',ai:'',ao:''});
 const ECRAN={10:'10 pouces',15:'15 pouces',21:'21 pouces'};
+const CARTE={present:'Déjà présente',ajout:'À ajouter'},obsCarte=c=>c?'carte Modbus '+CARTE[c].toLowerCase():'';
 const LOC={chauf:'Chaufferie',cta:'Local CTA',autre:'Autre local'};
 const nvLocal=(t,nom)=>({id:uid(),type:t,nom:nom||LOC[t],rem:'',regul:nvRegul(),autres:[],ecran:{...el(),taille:null},...(t==='cta'?{units:[]}:t==='autre'?{}:{pot:{...el(),ref:''},gen:[],circuits:[],pressostat:el(),capteur:el(),sext:el(),crem:{...el(),ref:''},cecs:{...el(),ref:''}})});
 /* Équipements possibles dans tous les locaux. nb : libellé de la quantité. */
@@ -110,7 +111,7 @@ const CTA=[['Ventilateurs',[['vs','Ventilateur de soufflage',[['vsv','Avec varia
  ['Batteries',[['bc','Batterie chaude à eau',[['bca','Avec thermostat antigel'],['bcp','Avec pompe'],['bcpr','Référence de la pompe','ref',o=>o.bcp]]],['be','Batterie électrique',[['bec','Commande de la batterie',TM2],['bes','Avec thermostat de surchauffe']]],['bf','Batterie froide']]],
  ['Sondes de température',[['tso','Sonde soufflage'],['tre','Sonde reprise'],['tan','Sonde air neuf'],['trj','Sonde rejet'],['tam','Sonde ambiance']]],
  ['Pression et qualité d\'air',[['pso','Sonde de pression soufflage'],['pre','Sonde de pression reprise'],['co2','Sonde CO2'],['hum','Sonde humidité']]],
- ['Sécurité et comptage',[['cfs','Clapet coupe-feu soufflage'],['cfr','Clapet coupe-feu reprise'],['inc','Arrêt incendie'],['cpt','Compteur d\'énergie (Modbus)',[['cptr','Marque et modèle du compteur','ref',null,'energie']]]]]];
+ ['Sécurité et comptage',[['cfs','Clapet coupe-feu soufflage'],['cfr','Clapet coupe-feu reprise'],['inc','Arrêt incendie'],['cpt','Compteur d\'énergie (Modbus)',[['cptr','Marque et modèle du compteur','ref',null,'energie'],['cptc','Carte de communication Modbus',CARTE]]]]]];
 const precis=(ss,o)=>(ss||[]).filter(x=>!x[3]||x[3](o));
 const CTAO=CTA.flatMap(g=>g[1]);
 const nvReleve=d=>({id:uid(),...d,statut:'cours',remSite:'',locaux:[nvLocal('chauf')],mod:{},sup:[],plus:[]});
@@ -120,10 +121,11 @@ let R=null;
 function alerte(t){const a=$('#alerte');a.textContent=t||'';a.hidden=!t}
 function sauver(){try{R.maj=Date.now();localStorage.setItem(PFX+R.id,JSON.stringify(R));alerte('');return true}
  catch(e){alerte('Enregistrement impossible. Exporte ton relevé maintenant, avant de fermer.');return false}}
-function migrer(r){
+const sansCarte=t=>t.replace(/ avec carte Modbus RTU$/i,'');
+function migrer(r){for(const L of r.locaux||[])for(const u of L.units||[])if(u.opt.cptr)u.opt.cptr=sansCarte(u.opt.cptr);
  if(!r.locaux){r.locaux=[{...r.chauf,id:'ch',type:'chauf',circuits:r.circuits}];delete r.chauf;delete r.circuits;r.plus.forEach(p=>{if(!p.cid)p.cid='ch'})}
  for(const L of r.locaux){L.autres??=[];L.ecran??={...el(),taille:null};L.autres.forEach(u=>{u.opt.vitc??='tc';u.opt.zs??='autre';u.opt.thc??=u.opt.th?'sub':'so'});if(L.type==='chauf'){L.pot??={...el(),ref:''};for(const k of['crem','cecs']){L[k]??=el();L[k].ref??=''}}}
- for(const L of r.locaux)if(L.type==='chauf'){for(const k of['sext','crem','cecs'])L[k]??=el();L.circuits.forEach(c=>{c.cpt??=el();c.cpt.ref??='';c.ecs??=nvEcs();c.ecs.skid??=el();c.ecs.skid.ref??='';c.ecs.pbou.ref??='';if(!c.pompe){c.pompe=c.type==='ECS'&&c.ecs.pompe||{...el(),type:null};
+ for(const L of r.locaux)if(L.type==='chauf'){for(const k of['sext','crem','cecs'])L[k]??=el();L.circuits.forEach(c=>{c.cpt??=el();c.cpt.ref=sansCarte(c.cpt.ref||'');c.cpt.carte??=null;c.ecs??=nvEcs();c.ecs.skid??=el();c.ecs.skid.ref??='';c.ecs.pbou.ref??='';if(!c.pompe){c.pompe=c.type==='ECS'&&c.ecs.pompe||{...el(),type:null};
    if(!c.pompe.etat&&((c.pp??null)!==null||(c.pa??null)!==null)){const n=(c.pp||0)+(c.pa||0),q=c.pompe;q.etat=c.pp?'present':c.pa?'ajout':'absent';q.type=n?(n>1?'double':'simple'):null;q.rem=[c.remP,(c.pp&&c.pa)||n>2?`Saisie d'origine : ${c.pp||0} présente(s), ${c.pa||0} à ajouter`:''].filter(Boolean).join('. ')}
    delete c.ecs.pompe;delete c.pp;delete c.pa;delete c.remP}});L.circuits.forEach(c=>c.pompe.ref??='');L.gen=L.gen.map((g,i)=>({...nvGen('chaudiere'),id:'g'+i+r.id,...g}))}
  return r}
@@ -138,7 +140,7 @@ function ecrire(p,v){if(verrou()&&p!=='statut')return false;const k=p.split('.')
 /* ---------- Références connues (pompes, skids) ---------- */
 const REFS={simple:['Grundfos Alpha 2'],
  double:['Grundfos Magna 3 D 32-60','Grundfos Magna 3 D 32-80','Grundfos Magna 3 D 32-100','Grundfos Magna 3 D 40-80 F','Grundfos Magna 3 D 40-100 F','Grundfos Magna 3 D 40-120 F','Grundfos Magna 3 D 50-100 F','Grundfos Magna 3 D 65-80 F'],
- skid:['Atlantic Rubis Evo'],pot:['Magnet Evo 04'],eau:['Itron Cyble M-Bus'],energie:['Itron CF Echo II avec carte Modbus RTU']};
+ skid:['Atlantic Rubis Evo'],pot:['Magnet Evo 04'],eau:['Itron Cyble M-Bus'],energie:['Itron CF Echo II']};
 const CLR='releve-gtb:refs',net=t=>t.toLowerCase().replace(/[^a-z0-9]/g,'');
 function mesRefs(){try{return{simple:[],double:[],skid:[],pot:[],eau:[],energie:[],...JSON.parse(localStorage.getItem(CLR)||'{}')}}catch(e){return{simple:[],double:[],skid:[],pot:[],eau:[],energie:[]}}}
 const majRefs=m=>{try{localStorage.setItem(CLR,JSON.stringify(m))}catch(e){alerte('La référence n\'a pas pu être retenue pour les prochains relevés.')}};
@@ -244,7 +246,7 @@ function manques(r){const m=[];for(const h of r.locaux){const L=nomLoc(h),t=(e,n
  h.circuits.forEach((c,i)=>{const n=nomCirc(c,i)+', ';if(!c.type)a(n+'type de circuit');t(c.pompe,n+'pompe');if(on(c.pompe)&&!c.pompe.type)a(n+'pompe simple ou double');if(on(c.pompe)&&c.pompe.type&&!c.pompe.ref.trim())a(n+'référence de la pompe');
   if(c.type==='ECS'){const x=c.ecs;t(x.ballon,n+'ballon de stockage');if(on(x.ballon))t(x.sbal,n+'sonde ballon');if(x.ballon.etat==='absent'){t(x.skid,n+'skid de production instantanée');if(on(x.skid)&&!x.skid.ref.trim())a(n+'référence du skid')}t(x.sprod,n+'sonde départ production ECS');t(x.pbou,n+'pompe de bouclage');if(on(x.pbou)&&!x.pbou.ref.trim())a(n+'référence de la pompe de bouclage');t(x.sbou,n+'sonde retour bouclage')}
   t(c.v3v,n+'vanne 3 voies');if(on(c.v3v)&&!c.v3v.cmd)a(n+'commande de la vanne');t(c.sdep,n+'sonde départ');t(c.sret,n+'sonde retour');
-  if(c.type==='Plancher chauffant')t(c.surch,n+'thermostat de surchauffe');t(c.cpt,n+'compteur d\'énergie');if(on(c.cpt)&&!c.cpt.ref.trim())a(n+'modèle du compteur d\'énergie')})}
+  if(c.type==='Plancher chauffant')t(c.surch,n+'thermostat de surchauffe');t(c.cpt,n+'compteur d\'énergie');if(on(c.cpt)&&!c.cpt.ref.trim()){a(n+'modèle du compteur d\'énergie')}if(on(c.cpt)&&!c.cpt.carte)a(n+'carte Modbus du compteur d\'énergie')})}
  return m}
 
 /* ---------- Composants ---------- */
@@ -345,7 +347,7 @@ function vCircuit(){const c=CX.E.e,p=CX.p,ecs=c.type==='ECS';
  const v=c.v3v.etat==='present'||c.v3v.etat==='ajout'?`<p class="doux" style="margin:10px 0 6px">Commande de la vanne</p>${seg(p+'v3v.cmd',{'010':'0-10 V','3pts':'3 points'},'Commande de la vanne')}`:'';
  $('#vue').innerHTML=`<div class="carte">${champ('Nom du circuit',p+'nom',{ph:'Radiateurs aile nord'})}<label class="ch">Type<select data-b="${p}type" data-re="1"><option value="">À choisir</option>${CIRC.map(t=>`<option ${t===c.type?'selected':''}>${t}</option>`).join('')}</select></label></div>
  <div class="carte">${element('Pompe',p+'pompe',on(c.pompe)?quest('Pompe simple ou double ?',p+'pompe.type',{simple:'Simple',double:'Double'})+(c.pompe.type?champRef('Référence de la pompe',p+'pompe.ref',c.pompe.type):''):'')}
- ${element('Vanne 3 voies',p+'v3v',v)}${element('Sonde départ',p+'sdep')}${element('Sonde retour',p+'sret')}${ecs?element('Ballon de stockage',p+'ecs.ballon')+(on(c.ecs.ballon)?element('Sonde ballon',p+'ecs.sbal'):c.ecs.ballon.etat==='absent'?element('Skid de production instantanée (Modbus)',p+'ecs.skid',on(c.ecs.skid)?champRef('Référence du skid',p+'ecs.skid.ref','skid'):''):'')+element('Sonde départ production ECS',p+'ecs.sprod')+element('Pompe de bouclage',p+'ecs.pbou',on(c.ecs.pbou)?champRef('Référence de la pompe',p+'ecs.pbou.ref','simple'):'')+element('Sonde retour bouclage',p+'ecs.sbou'):''}${c.type==='Plancher chauffant'?element('Thermostat de surchauffe',p+'surch'):''}${element('Compteur d\'énergie (Modbus)',p+'cpt',on(c.cpt)?champRef('Marque et modèle du compteur',p+'cpt.ref','energie'):'')}</div>
+ ${element('Vanne 3 voies',p+'v3v',v)}${element('Sonde départ',p+'sdep')}${element('Sonde retour',p+'sret')}${ecs?element('Ballon de stockage',p+'ecs.ballon')+(on(c.ecs.ballon)?element('Sonde ballon',p+'ecs.sbal'):c.ecs.ballon.etat==='absent'?element('Skid de production instantanée (Modbus)',p+'ecs.skid',on(c.ecs.skid)?champRef('Référence du skid',p+'ecs.skid.ref','skid'):''):'')+element('Sonde départ production ECS',p+'ecs.sprod')+element('Pompe de bouclage',p+'ecs.pbou',on(c.ecs.pbou)?champRef('Référence de la pompe',p+'ecs.pbou.ref','simple'):'')+element('Sonde retour bouclage',p+'ecs.sbou'):''}${c.type==='Plancher chauffant'?element('Thermostat de surchauffe',p+'surch'):''}${element('Compteur d\'énergie (Modbus)',p+'cpt',on(c.cpt)?champRef('Marque et modèle du compteur',p+'cpt.ref','energie')+quest('Carte de communication Modbus',p+'cpt.carte',CARTE):'')}</div>
  <div class="carte">${zone('Remarque sur le circuit',p+'rem')}</div>
  `+fin('Supprimer ce circuit')}
 function vPoints(){const P=points(R),U=ents(R),g=new Map();
@@ -455,9 +457,15 @@ const RALARM=(()=>{const T=[],p='Paramétrable',am='Auto, ou manuel si bloquant'
  t('Duplex');a(51,'Marche simultanée des échangeurs trop longue',j,'Manuel');a(52,'Trop d\'appels du 2e échangeur dans la journée',j,'Manuel');
  t('Communication et système');a(53,'Communication BSB avec la chaudière',j,'Auto');a(54,'Communication duplex',j,'Auto');a(55,'Surcharge de la sortie 0-10 V',j,'Auto');a(56,'Accès à la carte SD',j,'Auto');a(57,'Coupure secteur',j,'Auto');a(58,'Perte de l\'heure',j,'Auto');
  return T})();
+/* Table Modbus du compteur Itron CF Echo II (fiche Itron « Carte de communication Modbus », 12 janvier 2016) */
+const CFECHO=(()=>{const T=[],a=(n,d,u,v,t)=>T.push([n,d,'Lecture','Flottant 32 bits',u,v,t]),t=x=>T.push([x]);
+ t('Mesures');a(0,'Numéro de série','','0 ou 80 7F 00 00 (hexa) : la carte ne communique plus avec le compteur','');a(2,'Index énergie','kWh','','TCpt');a(4,'Volume','litre','','TCpt');a(6,'Puissance instantanée','1/10 kW','Diviser par 10','TM');a(8,'Débit instantané','litre/h','','TM');a(10,'Température départ','1/10 °C','Diviser par 10','TM');a(12,'Température retour','1/10 °C','Diviser par 10','TM');a(14,'Écart de température','1/100 K','Diviser par 100. Transmis sans signe si négatif','TM');a(16,'Index énergie froid (option)','kWh','0 ou 80 7F 00 00 (hexa) si l\'option est absente','TCpt');
+ t('Index mémorisés en fin de mois précédent (absents de la fiche 2015, à vérifier selon la carte)');a(24,'Index énergie, fin de mois -1','kWh','','');a(26,'Volume, fin de mois -1','litre','','');a(28,'Index énergie froid, fin de mois -1 (option)','kWh','','');
+ return T})();
+const cfDe=r=>r.locaux.flatMap(h=>equips(h).map(x=>({h,n:x.nom,d:x.arr==='circuits'&&on(x.e.cpt)?x.e.cpt:x.arr==='units'&&x.e.etat!=='absent'&&x.e.opt.cpt?{ref:x.e.opt.cptr,carte:x.e.opt.cptc,etat:x.e.etat}:null}))).filter(x=>x.d&&/cf\s*echo/i.test(x.d.ref||''));
 const rubisDe=r=>r.locaux.flatMap(h=>(h.circuits||[]).map((c,i)=>({h,c,n:nomCirc(c,i)}))).filter(({c})=>c.type==='ECS'&&c.ecs.ballon.etat==='absent'&&on(c.ecs.skid)&&/rubis\s*evo/i.test(c.ecs.skid.ref));
 /* Lignes d'un local : {t:titre} ou {n:libellé, c:colonne, bus, obs}. null = ligne vide. */
-function lignesLocal(r,h,P){const o=[],J=(...x)=>x.map(y=>String(y||'').trim()).filter(Boolean).join('. ');
+function lignesLocal(r,h,P){const o=[],tbl=t=>/cf\s*echo/i.test(t||'')&&'Table d\'échange : onglet Modbus CF Echo II',J=(...x)=>x.map(y=>String(y||'').trim()).filter(Boolean).join('. ');
  const de=id=>P.filter(p=>(p.manuel?p.cid:p.key.split('.')[0])===id),suf=p=>p.key.slice(p.key.indexOf('.')+1);
  const ligne=(p,obs,sansEtat)=>{const pr=p.type==='TCpt'?p.proto||(p.signal.match(/m-?bus|modbus/i)||[])[0]:'';
   o.push({n:libelle(p),q:p.q??1,c:p.type==='TCpt'?(pr?'BUS':'TCP'):p.type,bus:pr?pr.replace('-','').toUpperCase():'',obs:J(p.etat==='ajout'&&!sansEtat?'à ajouter':'',obs,p.rem)})};
@@ -473,12 +481,12 @@ function lignesLocal(r,h,P){const o=[],J=(...x)=>x.map(y=>String(y||'').trim()).
    L.forEach(p=>ligne(p,'',e.etat==='ajout'));
    if(e.type==='gf'&&e.opt.bus)o.push({n:'Communication groupe froid',bus:'MODBUS'});o.push(null);continue}
   if(arr==='circuits'){const x=e.ecs,q=e.pompe;o.push({t:/^(circuit|production|départ)/i.test(nom)?nom:'Circuit '+nom,obs:J(on(q)&&q.ref,q.rem,e.rem)});
-   const M={vo:e.v3v,v:e.v3v,sd:e.sdep,sr:e.sret,su:e.surch,ce:{rem:J(e.cpt.ref,e.cpt.rem)},sbal:x.sbal,sprod:x.sprod,pbouc:x.pbou,sbou:x.sbou},ecs=e.type==='ECS';
+   const M={vo:e.v3v,v:e.v3v,sd:e.sdep,sr:e.sret,su:e.surch,ce:{rem:J(e.cpt.ref,obsCarte(e.cpt.carte),tbl(e.cpt.ref),e.cpt.rem)},sbal:x.sbal,sprod:x.sprod,pbouc:x.pbou,sbou:x.sbou},ecs=e.type==='ECS';
    if(ecs&&on(x.ballon)&&x.ballon.rem)o.push({n:'Ballon de stockage',obs:x.ballon.rem});
    const sk=()=>{if(ecs&&x.ballon.etat==='absent'&&on(x.skid))o.push({n:'Skid ECS',bus:'MODBUS',obs:J(x.skid.etat==='ajout'&&'à ajouter',x.skid.ref,/rubis\s*evo/i.test(x.skid.ref)&&'Table d\'échange : onglet Modbus Rubis Evo',x.skid.rem)})};let mis=false;
    L.forEach(p=>{const z=p.manuel?'':suf(p);if(!mis&&/^(sprod|pbouc|pboum|sbou|ce)$/.test(z)){sk();mis=true}ligne(p,J(z==='pbouc'&&x.pbou.ref,M[z]?.rem))});if(!mis)sk()}
   else{o.push({t:nom,obs:J(e.etat==='ajout'&&'à ajouter',e.modele,e.kw&&e.kw+' kW',e.rem)});
-   L.forEach(p=>{const z=p.manuel?'':suf(p);ligne(p,z==='rc'?e.refRec:z==='bcc'?e.opt.bcpr:z==='cpt'&&arr==='units'?e.opt.cptr:'',e.etat==='ajout')})}
+   L.forEach(p=>{const z=p.manuel?'':suf(p);ligne(p,z==='rc'?e.refRec:z==='bcc'?e.opt.bcpr:z==='cpt'&&arr==='units'?J(e.opt.cptr,obsCarte(e.opt.cptc),tbl(e.opt.cptr)):'',e.etat==='ajout')})}
   o.push(null)}
  if(ZO.length){o.push({t:'Sondes d\'ambiance'});for(const {e,nom} of ZO){const L=de(e.id),A=L.filter(p=>!p.manuel&&!p.modifie);
    const m={};A.forEach(p=>m[p.type]=(m[p.type]||0)+p.q);const a=x=>A.some(p=>p.point===x);
@@ -515,21 +523,30 @@ function faireXlsx(r){const P=points(r),S=`${OX}spreadsheetml/2006/main`,col=i=>
   return{fin:b,xml:`<worksheet xmlns="${S}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView showGridLines="0" zoomScale="85" workbookViewId="0"/></sheetViews><cols>${W.map((x,i)=>`<col min="${i+1}" max="${i+1}" width="${x}" customWidth="1"/>`).join('')}</cols><sheetData>${R.join('')}</sheetData><mergeCells count="8">${['A6:A7','B2:C2','B6:H6','E2:F2','I6:I7','J6:J7','K6:K7',`B${b}:F${b}`].map(x=>`<mergeCell ref="${x}"/>`).join('')}</mergeCells><pageMargins left="0.12" right="0.12" top="0.4" bottom="0.5" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;L&amp;F&amp;C&amp;D&amp;R&amp;P/&amp;N</oddFooter></headerFooter></worksheet>`}};
  const pris=new Set(['relevé']),ong=n=>{const b0=n.replace(/[\[\]:*?\/\\\x00-\x1f]/g,' ').replace(/^'+|'+$/g,'').replace(/ +/g,' ').trim().slice(0,31).trim()||'Local';let x=b0,j=1;while(pris.has(x.toLowerCase())){const q=' '+(++j);x=b0.slice(0,31-q.length)+q}pris.add(x.toLowerCase());return x};
  const F=r.locaux.map(h=>({nom:ong(nomLoc(h)),...feuille(h)}));
- const RB=rubisDe(r);
- if(RB.length){const tx=o=>st({h:'left',z:11,...o}),hd=st({b:1,c:'0000FF',bg:'CCFFCC',b4:'tttt',w:1}),sec=st({z:11,b:1,h:'left',bg:'E7EDEF',b4:'tttt'}),ga=st({h:'left',b4:'tthh',w:1}),ce=st({b4:'tthh',w:1});
-  const info=[['Table d\'échange Modbus : Atlantic Rubis Evo',tx({b:1,z:14,c:'0070C0'})],['Affaire : '+r.site,tx({b:1,c:'FF0000'})],...RB.map(x=>[nomLoc(x.h)+' : '+x.n+(x.c.ecs.skid.etat==='ajout'?' (à ajouter)':''),tx({})]),
+ const tx=o=>st({h:'left',z:11,...o}),hd=st({b:1,c:'0000FF',bg:'CCFFCC',b4:'tttt',w:1}),sec=st({z:11,b:1,h:'left',bg:'E7EDEF',b4:'tttt'}),ga=st({h:'left',b4:'tthh',w:1}),ce=st({b4:'tthh',w:1});
+ const ongletModbus=(onglet,info,table,codes)=>{
+  const X0=info.map(([v,q],i)=>rang(i+1,[cel('A'+(i+1),v,q)])),d=info.length+2;
+  X0.push(rang(d,['Adresse (déc.)','Adresse (hexa)','Désignation','Accès','Format','Unité','Valeurs','Type GTB proposé'].map((x,i)=>cel(col(i)+d,x,hd)),30));
+  table.forEach((v,i)=>{const n=d+1+i;X0.push(rang(n,v.length===1?[0,1,2,3,4,5,6,7].map(j=>cel(col(j)+n,j?'':v[0],sec)):[v[0],'0x'+v[0].toString(16).toUpperCase().padStart(4,'0'),...v.slice(1)].map((x,j)=>cel(col(j)+n,x,j===2||j===6?ga:ce))))});
+  const fus=[];
+  if(codes){let na=d+table.length+2;const lg=(cs,sty)=>X0.push(rang(na,cs.map((x,j)=>cel(col(j)+na,x,typeof sty==='function'?sty(j):sty))));
+  lg(['Codes d\'alarme (valeurs des registres 1310 à 1330)'],tx({b:1,z:14,c:'0070C0'}));na++;lg(['Code','','Alarme','Bloquante','','','Acquittement',''],hd);fus.push(`A${na}:B${na}`,`D${na}:F${na}`,`G${na}:H${na}`);
+  RALARM.forEach(v=>{na++;if(v.length===1)return lg([v[0],'','','','','','',''],sec);fus.push(`A${na}:B${na}`,`D${na}:F${na}`,`G${na}:H${na}`);lg([v[0],'',v[1],v[2],'','',v[3],''],j=>j===2?ga:ce)});}
+  F.push({nom:ong(onglet),titres:d,xml:`<worksheet xmlns="${S}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane ySplit="${d}" topLeftCell="A${d+1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${[13,13,44,18,10,14,58,15].map((x,i)=>`<col min="${i+1}" max="${i+1}" width="${x}" customWidth="1"/>`).join('')}</cols><sheetData>${X0.join('')}</sheetData>${fus.length?`<mergeCells count="${fus.length}">${fus.map(x=>`<mergeCell ref="${x}"/>`).join('')}</mergeCells>`:''}<pageMargins left="0.4" right="0.4" top="0.4" bottom="0.5" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;L&amp;F&amp;C&amp;D&amp;R&amp;P/&amp;N</oddFooter></headerFooter></worksheet>`})};
+ const RB=rubisDe(r),CF=cfDe(r);
+ if(RB.length)ongletModbus('Modbus Rubis Evo',[['Table d\'échange Modbus : Atlantic Rubis Evo',tx({b:1,z:14,c:'0070C0'})],['Affaire : '+r.site,tx({b:1,c:'FF0000'})],...RB.map(x=>[nomLoc(x.h)+' : '+x.n+(x.c.ecs.skid.etat==='ajout'?' (à ajouter)':''),tx({})]),
    ['Régulateur Navistem W3100, esclave Modbus RTU (RS485) ou Modbus IP. Lecture : fonction 03 ou 04. Écriture : 06 (un registre) ou 16 (plusieurs).',tx({})],
    ['Réglages RTU par défaut : adresse 1, 19200 bauds, sans parité, 1 bit de stop. Bornes B (-) et A (+).',tx({})],
    ['Réglages IP par défaut : adresse 192.168.0.2, port 502, adresse Modbus 1. À vérifier sur le régulateur, ils sont modifiables.',tx({})],
    ['Valeurs sur 32 bits : mot fort en premier (1012), mot faible ensuite (1013). Si la valeur lue est aberrante, activer l\'inversion de mots dans l\'automate.',tx({})],
-   ['Source : notice Atlantic Rubis Evo 00U07081060_D, édition 2023, pages 40 et 72 à 86.',tx({i:1})]];
-  const X0=info.map(([v,q],i)=>rang(i+1,[cel('A'+(i+1),v,q)])),d=info.length+2;
-  X0.push(rang(d,['Adresse (déc.)','Adresse (hexa)','Désignation','Accès','Format','Unité','Valeurs','Type GTB proposé'].map((x,i)=>cel(col(i)+d,x,hd)),30));
-  RUBIS.forEach((v,i)=>{const n=d+1+i;X0.push(rang(n,v.length===1?[0,1,2,3,4,5,6,7].map(j=>cel(col(j)+n,j?'':v[0],sec)):[v[0],'0x'+v[0].toString(16).toUpperCase().padStart(4,'0'),...v.slice(1)].map((x,j)=>cel(col(j)+n,x,j===2||j===6?ga:ce))))});
-  let na=d+RUBIS.length+2;const lg=(cs,sty)=>X0.push(rang(na,cs.map((x,j)=>cel(col(j)+na,x,typeof sty==='function'?sty(j):sty))));
-  lg(['Codes d\'alarme (valeurs des registres 1310 à 1330)'],tx({b:1,z:14,c:'0070C0'}));na++;lg(['Code','','Alarme','Bloquante','','','Acquittement',''],hd);const fus=[`A${na}:B${na}`,`D${na}:F${na}`,`G${na}:H${na}`];
-  RALARM.forEach(v=>{na++;if(v.length===1)return lg([v[0],'','','','','','',''],sec);fus.push(`A${na}:B${na}`,`D${na}:F${na}`,`G${na}:H${na}`);lg([v[0],'',v[1],v[2],'','',v[3],''],j=>j===2?ga:ce)});
-  F.push({nom:ong('Modbus Rubis Evo'),titres:d,xml:`<worksheet xmlns="${S}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane ySplit="${d}" topLeftCell="A${d+1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${[13,13,44,18,10,14,58,15].map((x,i)=>`<col min="${i+1}" max="${i+1}" width="${x}" customWidth="1"/>`).join('')}</cols><sheetData>${X0.join('')}</sheetData><mergeCells count="${fus.length}">${fus.map(x=>`<mergeCell ref="${x}"/>`).join('')}</mergeCells><pageMargins left="0.4" right="0.4" top="0.4" bottom="0.5" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;L&amp;F&amp;C&amp;D&amp;R&amp;P/&amp;N</oddFooter></headerFooter></worksheet>`})}
+   ['Source : notice Atlantic Rubis Evo 00U07081060_D, édition 2023, pages 40 et 72 à 86.',tx({i:1})]],RUBIS,1);
+ if(CF.length)ongletModbus('Modbus CF Echo II',[['Table d\'échange Modbus : Itron CF Echo II',tx({b:1,z:14,c:'0070C0'})],['Affaire : '+r.site,tx({b:1,c:'FF0000'})],...CF.map(x=>[nomLoc(x.h)+' : '+x.n+(x.d.etat==='ajout'?' (compteur à ajouter)':'')+', '+(obsCarte(x.d.carte)||'carte Modbus non relevée'),tx({})]),
+   ['Modbus RTU sur RS485, 2 fils. Lecture seule : fonction 03, 16 registres au plus par requête. 32 appareils au plus sur la ligne.',tx({})],
+   ['8 bits, sans parité, 1 bit de stop. Vitesse 2400, 4800, 9600 ou 19200 bauds, réglée par les commutateurs S1 et S2. Couper l\'alimentation avant de les changer.',tx({})],
+   ['S1 et S2 : 2400 = 1 1, 4800 = 0 1, 9600 = 1 0, 19200 = 0 0. S4 à 1 : résistance de fin de ligne. Bornes A (D+) et B (D-).',tx({})],
+   ['Adresse Modbus = adresse primaire M-Bus du compteur (1 à 250), une par compteur. Compteur en alimentation secteur obligatoire.',tx({})],
+   ['Valeurs sur 2 registres, octets dans l\'ordre 1, 2, 3, 4. Données rafraîchies toutes les minutes. 999999 : donnée en alarme.',tx({})],
+   ['Source : fiche Itron « Carte de communication Modbus », 12 janvier 2016. Vérifier l\'adressage sur le premier compteur avant de généraliser.',tx({i:1})]],CFECHO);
  const LR=lignesReleve(r),s1=st({b:1,c:'0000FF',bg:'CCFFCC',b4:'tttt',w:1}),s2=st({h:'left',b4:'hhhh',w:1});
  F.push({nom:'Relevé',xml:`<worksheet xmlns="${S}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${[24,28,38,14,48,44].map((x,i)=>`<col min="${i+1}" max="${i+1}" width="${x}" customWidth="1"/>`).join('')}</cols><sheetData>${[['Local','Installation','Élément','État','Détail','Remarque'],...LR].map((v,i)=>rang(i+1,v.map((x,j)=>cel(col(j)+(i+1),x,i?s2:s1)))).join('')}</sheetData><autoFilter ref="A1:F${LR.length+1}"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>`,filtre:LR.length+1});
  const q=n=>X("'"+n.replace(/'/g,"''")+"'"),noms=F.map((f,i)=>f.titres?`<definedName name="_xlnm.Print_Titles" localSheetId="${i}">${q(f.nom)}!$${f.titres}:$${f.titres}</definedName>`:f.filtre?`<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">${q(f.nom)}!$A$1:$F$${f.filtre}</definedName>`:`<definedName name="_xlnm.Print_Area" localSheetId="${i}">${q(f.nom)}!$A$1:$K$${f.fin}</definedName><definedName name="_xlnm.Print_Titles" localSheetId="${i}">${q(f.nom)}!$1:$7</definedName>`).join('');
@@ -558,7 +575,7 @@ function lignesReleve(r){const E=e=>ETATS[e]||'Non relevé',o=[];
   C('Pompe',c.pompe,on(c.pompe)?({simple:'Simple',double:'Double'}[c.pompe.type]||'Simple ou double : non relevé')+(c.pompe.ref?', '+c.pompe.ref:''):'');
   C('Vanne 3 voies',c.v3v,on(c.v3v)?'Commande : '+({'010':'0-10 V','3pts':'3 points'}[c.v3v.cmd]||'non relevée'):'');C('Sonde départ',c.sdep);C('Sonde retour',c.sret);
   if(c.type==='ECS'){const x=c.ecs;C('Ballon de stockage',x.ballon);if(on(x.ballon))C('Sonde ballon',x.sbal);if(x.ballon.etat==='absent')C('Skid de production instantanée',x.skid,['Modbus',on(x.skid)&&'Référence : '+(x.skid.ref.trim()||'non relevée')].filter(Boolean).join(', '));C('Sonde départ production ECS',x.sprod);C('Pompe de bouclage',x.pbou,on(x.pbou)?x.pbou.ref:'');C('Sonde retour bouclage',x.sbou)}
-  if(c.type==='Plancher chauffant')C('Thermostat de surchauffe',c.surch);C('Compteur d\'énergie',c.cpt,on(c.cpt)&&c.cpt.ref?'Modbus, '+c.cpt.ref:'Modbus')})}
+  if(c.type==='Plancher chauffant')C('Thermostat de surchauffe',c.surch);C('Compteur d\'énergie',c.cpt,['Modbus',on(c.cpt)&&c.cpt.ref,on(c.cpt)&&(obsCarte(c.cpt.carte)||'carte Modbus : non relevé')].filter(Boolean).join(', '))})}
  return o}
 
 /* ---------- Démarrage ---------- */
