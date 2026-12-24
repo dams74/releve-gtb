@@ -656,15 +656,17 @@ const nbr=t=>{const x=String(t??'').replace(/[\s\u00a0\u202f]/g,'').replace(',',
 const ecart=c=>{const a=nbr(c.g),b=nbr(c.m);return a===null||b===null?null:Math.round((a-b)*100)/100};
 const R_SUP=[['vues','Vues graphiques : chaque équipement est présent et affiche les bonnes valeurs'],['noms','Noms des locaux et des circuits identiques à la liste de points'],['alarmes','Alarmes : elles arrivent sur le Supervisor avec un texte clair, puis s\'effacent au retour à la normale'],['histo','Historiques : les courbes s\'enregistrent et restent consultables'],['horaires','Programmes horaires et consignes modifiables depuis la supervision'],['droits','Comptes utilisateurs et droits d\'accès conformes']];
 const R_DOC=[['doe','DOE remis'],['schemas','Schémas électriques à jour, conformes à l\'installation'],['sauv','Sauvegarde du projet'],['mdp','Mots de passe conformes'],['form','Formation des utilisateurs faite']];
-/* Équipements raccordés par bus ou écrans : ils n'ont pas de point dans la liste, mais il faut les essayer. */
+/* Automates, écrans et équipements raccordés par bus : ils n'ont pas de point dans la liste, mais il faut les essayer. */
 function ptsBus(h){const o=[],a=(id,z,equip,point,type='BUS')=>o.push({key:id+'.'+z,cid:id,equip,point,type,signal:'',unite:'',q:1,circuit:''});
+ [['xautp','Paramétrage'],['xautm','Mot de passe']].forEach(([z,l])=>a(h.id,z,'Automate',l,'AUT'));
  if(on(h.ecran))[['xecr','Affichage et navigation'],['xecrp','Paramétrage'],['xecrm','Mot de passe']].forEach(([z,l])=>a(h.id,z,'Écran ECY-Display',l,'IHM'));
  (h.circuits||[]).forEach(c=>{if(c.type==='ECS'&&c.ecs.ballon.etat==='absent'&&on(c.ecs.skid))a(c.id,'xskid','Skid ECS','Communication Modbus')});
  h.autres.forEach(u=>{if(u.etat==='absent')return;if(u.type==='gf'&&u.opt.bus)a(u.id,'xbus','Groupe froid','Communication Modbus');
   if(indiv(u)&&u.opt.th&&u.opt.thc==='sub')appareils(h,u).forEach((m,i)=>a(u.id,'xsub'+(i||''),m,'Thermostat Subnet, communication'))});
  return o}
 function aide(p){const t=p.type,e=p.equip,q=p.q>1?` Quantité ${p.q} : essaie-les tous.`:'';
- const A=()=>{if(t==='IHM')return p.point==='Paramétrage'?'Vérifie les réglages de l\'écran : date et heure, langue, veille, liaison avec l\'automate.':p.point==='Mot de passe'?'Vérifie que le mot de passe est conforme et qu\'il protège bien les réglages. Ne le note pas ici.':'Navigue sur l\'écran et compare quelques valeurs avec la supervision.';
+ const A=()=>{if(t==='AUT')return p.point==='Paramétrage'?'Vérifie la date et l\'heure, l\'adresse réseau, le nom de l\'automate et le Device ID.':'Vérifie que le mot de passe est conforme et que celui d\'usine a été changé. Ne le note pas ici.';
+  if(t==='IHM')return p.point==='Paramétrage'?'Vérifie les réglages de l\'écran : date et heure, langue, veille, liaison avec l\'automate.':p.point==='Mot de passe'?'Vérifie que le mot de passe est conforme et qu\'il protège bien les réglages. Ne le note pas ici.':'Navigue sur l\'écran et compare quelques valeurs avec la supervision.';
   if(t==='BUS')return'Compare plusieurs valeurs lues avec l\'afficheur de l\'appareil. Débranche le bus : la perte de communication doit se voir.';
   if(t==='TCpt')return'Compare l\'index de la GTB avec celui du compteur, puis vérifie qu\'il évolue.';
   if(t==='TM')return p.unite==='°C'&&p.point==='Température'?'Compare avec un thermomètre de référence, au même endroit.':p.unite==='bar'?'Compare avec le manomètre.':p.unite?'Compare avec un appareil de mesure ou l\'affichage local.':'Change la position sur place et vérifie la valeur sur la GTB.';
