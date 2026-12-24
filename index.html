@@ -678,7 +678,7 @@ function aide(p){const t=p.type,e=p.equip,q=p.q>1?` Quantité ${p.q} : essaie-le
 const DPL='commande sans retour de marche : l\'alarme logicielle remonte';
 /* Essais fonctionnels déduits des équipements relevés. */
 function essais(h,arr,e){const o=[],a=(k,t)=>o.push([k,t]);
- if(!arr){a('coupure','Coupure de courant : l\'installation redémarre seule, sans perdre l\'heure ni les réglages');a('autonome','Perte de liaison avec le Supervisor : la régulation continue seule');
+ if(!arr){a('autonome','Perte de liaison avec le Supervisor : la régulation continue seule');
   if(on(h.pressostat||{}))a('eau','Manque de pression d\'eau : l\'installation réagit comme prévu');
   if((h.gen||[]).filter(g=>g.etat!=='absent').length>1)a('cascade','Plusieurs générateurs : enclenchement et secours comme prévu');
   a('auto','Fin des essais : tous les forçages sont remis en automatique');return o}
