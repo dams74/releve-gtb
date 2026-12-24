@@ -41,7 +41,7 @@ label.ch input,label.ch select,label.ch textarea,.rem input{display:block;width:
 .seg button{flex:1;min-height:48px;border:0;border-left:1px solid var(--trait);background:var(--fond);padding:4px;font-size:15px}
 .seg button:first-child{border-left:0}
 .seg button[aria-pressed=true]{background:var(--c,var(--action));color:var(--carte);font-weight:600}
-.seg [data-v=present]{--c:var(--ok)}.seg [data-v=ajout]{--c:var(--ajout)}.seg [data-v=absent]{--c:var(--non)}
+.seg [data-v=present]{--c:var(--ok)}.seg [data-v=ajout]{--c:var(--ajout)}.seg [data-v=absent],.seg [data-v=so]{--c:var(--non)}.seg [data-v=ok]{--c:var(--ok)}.seg [data-v=res]{--c:var(--err)}
 .seg button:focus-visible{outline-offset:-4px}
 .coche{display:flex;align-items:center;gap:14px;min-height:48px;cursor:pointer}.coche input{width:28px;height:28px;margin:0;flex:none;accent-color:var(--ok)}
 .sous{display:flex;gap:4px;padding:0 max(16px,calc((100vw - 648px)/2));background:var(--carte);border-bottom:1px solid var(--trait)}.sous a{flex:1;text-align:center;padding:13px 4px 10px;color:var(--doux);text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-1px}.sous a[aria-current]{color:var(--action);border-color:var(--action);font-weight:700}
@@ -144,7 +144,7 @@ function tous(){const l=[];try{for(let i=0;i<localStorage.length;i++){const k=lo
  return l.sort((a,b)=>(b.maj||0)-(a.maj||0))}
 const lire=p=>p.split('.').reduce((o,k)=>o[k],R);
 const verrou=()=>R?.statut==='fini';
-function ecrire(p,v){if(verrou()&&p!=='statut')return false;const k=p.split('.'),d=k.pop();k.reduce((o,x)=>o[x],R)[d]=v;return sauver()}
+function ecrire(p,v){if(verrou()&&p!=='statut'&&!p.startsWith('recep.'))return false;const k=p.split('.'),d=k.pop();k.reduce((o,x)=>o[x],R)[d]=v;return sauver()}
 
 /* ---------- Références connues (pompes, skids) ---------- */
 const REFS={simple:['Grundfos Alpha 2'],
@@ -276,7 +276,7 @@ function demander(txt,oui,suite){const d=$('#dlg');d.innerHTML=`<p>${esc(txt)}</
 let route='';
 let CX={};
 /* Contexte de la page : relevé, onglet, local, équipement. */
-function situer(){const [,a,id,o='site',x,sous]=(location.hash||'#/').split('/');CX={a,id,o};
+function situer(){const [,a,id,o='site',x,sous]=(location.hash||'#/').split('/');CX={a,id,o,sec:o==='recep'?x:null};
  if(!R)return;
  const li=R.locaux.findIndex(L=>L.id===x);
  if(o==='l'&&li>=0)Object.assign(CX,{L:R.locaux[li],p:`locaux.${li}.`,sous:sous==='equip'?'equip':'general'});
@@ -285,7 +285,7 @@ function situer(){const [,a,id,o='site',x,sous]=(location.hash||'#/').split('/')
 function titre(){const u=`#/r/${CX.id}/`;
  if(CX.E){const q=equips(CX.L).find(y=>y.e===CX.E.e);tete(q.nom,nomLoc(CX.L),u+'l/'+CX.L.id+'/equip','Équipements')}
  else if(CX.L)tete(nomLoc(CX.L),R.site,u+'locaux','Locaux');
- else tete(R.site||'Site sans nom',R.commune,'#/','Relevés')
+ else{const pg=CX.sec&&R.recep&&pagesRecep(R).find(y=>y.id===CX.sec);pg?tete(pg.lib,pg.s,u+'recep','Réception'):tete(R.site||'Site sans nom',R.commune,'#/','Relevés')}
  if(CX.L)$('#tete').insertAdjacentHTML('beforeend',sousnav())}
 function rendre(){
  const h=location.hash,change=h!==route;route=h;const y=scrollY,[,a,id]=(h||'#/').split('/');
@@ -295,12 +295,12 @@ function rendre(){
  situer();
  if(a==='nouveau')vNouveau();else if(!R)vListe();else{titre();
   if(CX.E)({gen:vGen,circuits:vCircuit,units:vCta,autres:vAutre})[CX.E.arr]();else if(CX.L)(CX.sous==='equip'?vEquips:vLocal)();
-  else({site:vSite,locaux:vLocaux,points:vPoints,export:vExport}[CX.o]||vSite)();
-  const act=CX.L?'locaux':['locaux','points','export'].includes(CX.o)?CX.o:'site';
-  $('#bas').innerHTML='<nav aria-label="Sections du relevé">'+[['site','Site'],['locaux','Locaux'],['points','Points'],['export','Export']]
+  else({site:vSite,locaux:vLocaux,points:vPoints,export:vExport,recep:vRecep}[CX.o]||vSite)();
+  const act=CX.L?'locaux':['locaux','points','export','recep'].includes(CX.o)?CX.o:'site';
+  $('#bas').innerHTML='<nav aria-label="Sections du relevé">'+[['site','Site'],['locaux','Locaux'],['points','Points'],['export','Export'],['recep','Réception']]
    .map(([k,l])=>`<a href="#/r/${R.id}/${k}" ${k===act?'aria-current="page"':''}>${l}</a>`).join('')+'</nav>'}
  if(!R)$('#bas').innerHTML='';
- if(verrou())verrouiller();
+ if(verrou()&&CX.o!=='recep')verrouiller();
  scrollTo(0,change?0:y)}
 function verrouiller(){const v=$('#vue');
  v.querySelectorAll('input,select,textarea,button').forEach(x=>{if(x.dataset.set==='statut'||x.dataset.a==='xlsx'||x.dataset.s)return;if(x.dataset.a&&x.dataset.a!=='pt')x.hidden=true;else x.disabled=true});
@@ -419,9 +419,9 @@ function dire(t){const d=$('#dlg');d.innerHTML=`<p>${esc(t)}</p><button class="b
 /* Un relevé reçu d'un fichier est contrôlé avant d'être accepté. */
 function releveValide(r){try{if(!r||typeof r!=='object'||!(Array.isArray(r.locaux)||r.chauf))return null;
  const ids=o=>{if(o&&typeof o==='object')for(const [k,v] of Object.entries(o)){if((k==='id'||k==='cid'||k==='key')&&!/^[\w.-]*$/.test(String(v)))throw 0;ids(v)}};ids(r);
- if(!/^\w+$/.test(r.id))return null;if([...Object.keys(r.mod),...r.sup].some(k=>!/^[\w.-]+$/.test(k)))return null;
+ if(!/^\w+$/.test(r.id)||!recepValide(r.recep))return null;if([...Object.keys(r.mod),...r.sup].some(k=>!/^[\w.-]+$/.test(k)))return null;
  const m=migrer(JSON.parse(JSON.stringify(r)));if(m.locaux.some(L=>!LOC[L.type]))return null;
- if(points(m,true).some(p=>!TYPES[p.type]))return null;faireXlsx(m);return m}catch(e){return null}}
+ if(points(m,true).some(p=>!TYPES[p.type]))return null;faireXlsx(m);if(m.recep)xlsxRecep(m);return m}catch(e){return null}}
 async function lireSauv(f){let d;try{d=JSON.parse(await f.text())}catch(e){return dire('Ce fichier n\'est pas une sauvegarde lisible.')}
  if(d?.app!=='releve-gtb'||!Array.isArray(d.releves))return dire('Ce fichier ne vient pas de l\'appli Relevé GTB.');
  const bons=d.releves.map(releveValide),abimes=bons.filter(x=>!x).length,neufs=[],recents=[];let gardes=0;
@@ -447,9 +447,10 @@ document.addEventListener('focusin',e=>{if(e.target.dataset?.ref)proposer(e.targ
 document.addEventListener('input',e=>{if(e.target.dataset?.ref)proposer(e.target)});
 document.addEventListener('change',e=>{const l=e.target.dataset?.ref;if(l&&!verrou())retenir(l,e.target.value)});
 document.addEventListener('mousedown',e=>{if(e.target.closest('.props'))e.preventDefault()});
-function oublier(ids,vers){R.plus=R.plus.filter(p=>!ids.includes(p.cid));const de=k=>ids.includes(k.split('.')[0]);for(const k of Object.keys(R.mod))if(de(k))delete R.mod[k];R.sup=R.sup.filter(k=>!de(k));sauver();location.replace(`#/r/${R.id}/`+vers)}
+function oublier(ids,vers){R.plus=R.plus.filter(p=>!ids.includes(p.cid));const de=k=>ids.includes(k.split('.')[0]);for(const k of Object.keys(R.mod))if(de(k))delete R.mod[k];R.sup=R.sup.filter(k=>!de(k));if(R.recep){const q=R.recep;for(const p of q.plus)if(ids.includes(p.cid))delete q.pts[cle(p.key)];q.plus=q.plus.filter(p=>!ids.includes(p.cid));for(const m of[q.pts,q.ess])for(const k of Object.keys(m))if(ids.includes(k.split('~')[0]))delete m[k]}sauver();location.replace(`#/r/${R.id}/`+vers)}
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!R)return;const s=b.dataset;
- if(verrou()&&s.set!=='statut'&&s.a!=='xlsx')return;
+ if(s.a?.startsWith('rc'))return actionRecep(s.a,s);
+ if(verrou()&&s.set!=='statut'&&!s.set?.startsWith('recep.')&&s.a!=='xlsx')return;
  const foc=()=>{rendre();[...document.querySelectorAll('button')].find(x=>x.dataset.set===s.set&&x.dataset.v===s.v)?.focus({preventScroll:true})};
  if(s.set){if(s.set.endsWith('.etat')&&lire(s.set)){const q=s.set.replace(/etat$/,'rem'),v=lire(q),n=v&&sansRap(v,s.v==='present'&&lire(s.set)!=='present'?[]:['doigt']);if(v&&n!==v)ecrire(q,n)}if(s.set.endsWith('pompe.type')&&lire(s.set)!==s.v){const q=s.set.replace(/type$/,'ref'),v=lire(q);if(v&&!connue(s.v,v))ecrire(q,'')}ecrire(s.set,lire(s.set)===s.v&&s.set!=='statut'&&!/\.(vitc|thc)$/.test(s.set)?null:s.v);foc();return}
  const go=v=>{sauver();location.hash=`#/r/${R.id}/`+v};
@@ -645,6 +646,118 @@ function lignesReleve(r){const E=e=>ETATS[e]||'Non relevé',o=[];
   if(c.type==='ECS'){const x=c.ecs;C('Ballon de stockage',x.ballon);if(on(x.ballon))C('Sonde ballon',x.sbal);if(x.ballon.etat==='absent')C('Skid de production instantanée',x.skid,['Modbus',on(x.skid)&&'Référence : '+(x.skid.ref.trim()||'non relevée')].filter(Boolean).join(', '));C('Sonde départ production ECS',x.sprod);C('Pompe de bouclage',x.pbou,on(x.pbou)?x.pbou.ref:'');C('Sonde retour bouclage',x.sbou)}
   if(c.type==='Plancher chauffant')C('Thermostat de surchauffe',c.surch);C('Compteur d\'énergie',c.cpt,['Modbus',on(c.cpt)&&c.cpt.ref,on(c.cpt)&&(obsCarte(c.cpt.carte)||'carte Modbus : non relevé')].filter(Boolean).join(', '))})}
  return o}
+
+/* ---------- Réception de chantier ---------- */
+/* r.recep = {date, ent, pres, pts, ess, plus}. Elle reste modifiable quand le relevé est terminé et ne change jamais la liste de points. */
+const RES={ok:'OK',res:'Réserve',so:'Sans objet'},NT='Non testé';
+const nvRecep=()=>{const d=new Date();return{date:new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10),ent:'',pres:'',pts:{},ess:{},plus:[]}};
+const nvCtl=()=>({s:null,rem:'',g:'',m:''}),cle=k=>k.replace(/\./g,'~');
+const nbr=t=>{const x=String(t??'').replace(/[\s\u00a0\u202f]/g,'').replace(',','.');return/^[-+]?(\d+\.?\d*|\.\d+)$/.test(x)?+x:null};
+const ecart=c=>{const a=nbr(c.g),b=nbr(c.m);return a===null||b===null?null:Math.round((a-b)*100)/100};
+const R_SUP=[['vues','Vues graphiques : chaque équipement est présent et affiche les bonnes valeurs'],['noms','Noms des locaux et des circuits identiques à la liste de points'],['alarmes','Alarmes : elles arrivent sur le Supervisor avec un texte clair, puis s\'effacent au retour à la normale'],['histo','Historiques : les courbes s\'enregistrent et restent consultables'],['horaires','Programmes horaires et consignes modifiables depuis la supervision'],['droits','Comptes utilisateurs et droits d\'accès conformes']];
+const R_DOC=[['doe','DOE remis'],['schemas','Schémas électriques à jour, conformes à l\'installation'],['sauv','Sauvegarde de la station Niagara et des programmes d\'automates remise'],['mdp','Mots de passe remis et testés (ne les note pas ici)'],['form','Formation des utilisateurs faite']];
+/* Équipements raccordés par bus ou écrans : ils n'ont pas de point dans la liste, mais il faut les essayer. */
+function ptsBus(h){const o=[],a=(id,z,equip,point,type='BUS')=>o.push({key:id+'.'+z,cid:id,equip,point,type,signal:'',unite:'',q:1,circuit:''});
+ if(on(h.ecran))a(h.id,'xecr','Écran ECY-Display','Affichage et navigation','IHM');
+ (h.circuits||[]).forEach(c=>{if(c.type==='ECS'&&c.ecs.ballon.etat==='absent'&&on(c.ecs.skid))a(c.id,'xskid','Skid ECS','Communication Modbus')});
+ h.autres.forEach(u=>{if(u.etat==='absent')return;if(u.type==='gf'&&u.opt.bus)a(u.id,'xbus','Groupe froid','Communication Modbus');
+  if(indiv(u)&&u.opt.th&&u.opt.thc==='sub')appareils(h,u).forEach((m,i)=>a(u.id,'xsub'+(i||''),m,'Thermostat Subnet, communication'))});
+ return o}
+function aide(p){const t=p.type,e=p.equip,q=p.q>1?` Quantité ${p.q} : essaie-les tous.`:'';
+ const A=()=>{if(t==='IHM')return'Navigue sur l\'écran et compare quelques valeurs avec la supervision.';
+  if(t==='BUS')return'Compare plusieurs valeurs lues avec l\'afficheur de l\'appareil. Débranche le bus : la perte de communication doit se voir.';
+  if(t==='TCpt')return'Compare l\'index de la GTB avec celui du compteur, puis vérifie qu\'il évolue.';
+  if(t==='TM')return p.unite==='°C'&&p.point==='Température'?'Compare avec un thermomètre de référence, au même endroit.':p.unite==='bar'?'Compare avec le manomètre.':p.unite?'Compare avec un appareil de mesure ou l\'affichage local.':'Change la position sur place et vérifie la valeur sur la GTB.';
+  if(t==='TS')return'Compare l\'état affiché avec l\'état réel, dans les deux positions.';
+  if(t==='TA')return/incendie|coupe-feu/i.test(e+p.point)?'Essai à organiser avec le responsable sécurité incendie. Vérifie l\'alarme, puis son retour à la normale.':'Provoque ou simule le défaut. Vérifie l\'alarme sur la GTB, puis son retour à la normale.';
+  if(t==='TC')return'Commande depuis la GTB, en marche puis à l\'arrêt. Vérifie l\'effet sur place.';
+  if(/^consigne/i.test(p.point))return'Change la consigne, vérifie que l\'appareil la prend, puis remets la valeur d\'origine.';
+  if(p.point==='Voyant')return'Commande le voyant depuis la GTB et vérifie-le sur place.';
+  return'Envoie 0, 50 puis 100 %. Vérifie la position ou la vitesse réelle.'};
+ return A()+q}
+const DPL='commande sans retour de marche : l\'alarme logicielle remonte';
+/* Essais fonctionnels déduits des équipements relevés. */
+function essais(h,arr,e){const o=[],a=(k,t)=>o.push([k,t]);
+ if(!arr){a('coupure','Coupure de courant : l\'installation redémarre seule, sans perdre l\'heure ni les réglages');a('autonome','Perte de liaison avec le Supervisor : la régulation continue seule');
+  if(on(h.pressostat||{}))a('eau','Manque de pression d\'eau : l\'installation réagit comme prévu');
+  if((h.gen||[]).filter(g=>g.etat!=='absent').length>1)a('cascade','Plusieurs générateurs : enclenchement et secours comme prévu');
+  a('auto','Fin des essais : tous les forçages sont remis en automatique');return o}
+ if(e.etat==='absent')return o;const x=e.opt||{};
+ if(arr==='circuits'){const p=on(e.pompe);
+  if(e.type==='ECS'){a('ecs','Température ECS tenue à la consigne');if(on(e.ecs.pbou))a('dboucl','Pompe de bouclage, '+DPL)}
+  else{if(on(e.v3v))a('loi','Loi d\'eau : la température de départ suit la consigne calculée');a('horaire','Programme horaire : passage confort, réduit, puis relance')}
+  if(p)a('dpompe','Pompe, '+DPL);if(p&&e.pompe.type==='double')a('permut','Pompe double : permutation, puis secours sur défaut');
+  if(e.type==='Plancher chauffant'&&on(e.surch))a('surch','Surchauffe : le chauffage du plancher se coupe')}
+ else if(arr==='gen'){if(e.type==='chaudiere'&&x.cmd)a('appel','La chaudière démarre sur demande des circuits et s\'arrête sans demande');if(x.v2v)a('v2v','La vanne d\'isolement s\'ouvre avant la marche et se ferme à l\'arrêt');if(x.rec)a('drec','Pompe de recyclage, '+DPL)}
+ else if(arr==='units'){a('horaire','Programme horaire : marche et arrêt aux heures prévues');if(x.vs||x.vr)a('dvent','Ventilateurs, '+DPL);
+  if(x.tso&&(x.bc||x.be||x.bf))a('souf','Température de soufflage tenue à la consigne');if(x.bc&&x.bca)a('antigel','Antigel : la CTA se met en sécurité comme prévu');
+  if(x.be)a('belec','Batterie électrique : elle ne chauffe jamais sans débit d\'air');if(x.inc)a('incendie','Arrêt incendie : la CTA s\'arrête (à organiser avec le responsable sécurité incendie)')}
+ else if(e.type==='ext'){a('horaire','Programme horaire : marche et arrêt aux heures prévues');a('dext','Extracteur, '+DPL)}
+ else if(e.type!=='zone')a('regul','Régulation : l\'appareil réagit à la demande et s\'arrête une fois la consigne atteinte');
+ return o}
+/* Une page de contrôle par équipement. c : [groupe de résultats, clé, libellé, aide, point]. */
+function pagesRecep(r){const P=points(r),T=[];
+ for(const h of r.locaux){const B=ptsBus(h);
+  for(const x of [{id:h.id,lib:nomLoc(h),s:'Généralités du local'},...equips(h).map(q=>({id:q.e.id,lib:q.nom,s:nomLoc(h),arr:q.arr,e:q.e}))]){
+   const pts=[...P.filter(p=>(p.manuel?p.cid:p.key.split('.')[0])===x.id),...B.filter(p=>p.cid===x.id),...r.recep.plus.filter(p=>p.cid===x.id).map(p=>({...p,q:1,signal:'',circuit:'',plus:true}))];
+   const c=[...pts.map(p=>({z:'pts',k:cle(p.key),lib:(p.circuit&&x.e&&p.circuit!==x.lib?p.circuit+', ':'')+[p.equip,p.point].filter(Boolean).join(' : '),aide:aide(p),p})),...essais(h,x.arr,x.e||{}).map(([k,t])=>({z:'ess',k:x.id+'~'+k,lib:t}))];
+   if(c.length)T.push({id:x.id,lib:x.lib,s:x.s,local:nomLoc(h),inst:x.e?x.lib:'',c})}}
+ for(const [id,lib,l] of [['sup','Supervision',R_SUP],['doc','Documents et formation',R_DOC]])T.push({id,lib,s:'Site',local:'Site',inst:lib,c:l.map(([k,t])=>({z:'ess',k:id+'~'+k,lib:t}))});
+ return T}
+const ctl=(r,x)=>r.recep[x.z][x.k]||nvCtl();
+function bilan(r,l){const b={n:l.length,ok:0,res:0,so:0};l.forEach(x=>{const s=ctl(r,x).s;if(s)b[s]++});b.nt=b.n-b.ok-b.res-b.so;return b}
+const phrBilan=b=>[b.nt?`${b.nt} sur ${b.n} à tester`:'Tout est testé',nb(b.res,'réserve','réserves')].filter(Boolean).join(' · ');
+const uR=s=>`#/r/${R.id}/recep`+(s?'/'+s:'');
+function vRecep(){if(!R.recep){$('#vue').innerHTML='<div class="carte"><p>La réception reprend les équipements de ce relevé et propose les essais à faire. Elle ne modifie pas ta liste de points.</p><button class="btn" data-a="rcGo" style="margin:0">Commencer la réception</button></div>';return}
+ const T=pagesRecep(R),pg=T.find(x=>x.id===CX.sec);if(pg)return vRecepPage(T,pg);
+ const tout=T.flatMap(x=>x.c),b=bilan(R,tout),rs=T.flatMap(x=>x.c.filter(c=>ctl(R,c).s==='res').map(c=>({x,c})));let loc='';
+ $('#vue').innerHTML=`<div class="carte cpt"><b>${b.n} contrôles</b><span>OK ${b.ok}</span><span>Réserves ${b.res}</span><span>Sans objet ${b.so}</span><span>Non testés ${b.nt}</span></div>
+ <div class="carte">${champ('Date de réception','recep.date',{type:'date'})}${champ('Entreprise','recep.ent')}${champ('Personnes présentes','recep.pres')}</div>`+
+ T.map(x=>{const t=x.local!==loc?`<h2>${esc(loc=x.local)}</h2>`:'';return t+`<a class="carte" href="${uR(x.id)}"><strong>${esc(x.inst||'Généralités')}</strong><div class="${bilan(R,x.c).res?'err':'doux'}">${phrBilan(bilan(R,x.c))}</div></a>`}).join('')+
+ (rs.length?`<h2>Réserves</h2>`+rs.map(({x,c})=>`<a class="carte" href="${uR(x.id)}"><strong>${esc(c.lib)}</strong><div class="doux">${esc([x.local,x.inst].filter(Boolean).join(' · '))}</div><div class="${ctl(R,c).rem.trim()?'':'err'}">${esc(ctl(R,c).rem.trim()||'Réserve à décrire')}</div></a>`).join(''):'')+
+ `<button class="btn sec" data-a="rcAdd">Ajouter un point</button><button class="btn" data-a="rcXlsx">Exporter la réception en Excel</button>${partageable()?'<button class="btn sec" data-a="rcPart">Partager l\'Excel</button>':''}<p class="doux" id="fait" role="status"></p><button class="btn sup" data-a="rcSup">Effacer cette réception</button>`}
+function vRecepPage(T,pg){pg.c.forEach(x=>R.recep[x.z][x.k]??=nvCtl());
+ const f=x=>{const p=`recep.${x.z}.${x.k}`,c=lire(p),mes=x.p&&(x.p.type==='TCpt'||x.p.type==='TM'&&x.p.unite),u=mes&&x.p.unite?` (${esc(x.p.unite)})`:'';
+  return`<div class="el"><b>${x.p?`<i class="ty ${esc(x.p.type)}" style="font-style:normal;display:inline-block;margin-right:8px">${x.p.type}</i>`:''}${esc(x.lib)}</b>${x.aide?`<p class="doux">${esc(x.aide)}</p>`:''}${mes?`<div class="deux">${champ('Lu en GTB'+u,p+'.g',{mode:'text'})}${champ((x.p.type==='TCpt'?'Compteur':'Mesuré')+u,p+'.m',{mode:'text'})}</div><p class="doux" data-ec="${p}">${txEcart(c)}</p>`:''}${seg(p+'.s',RES,x.lib)}${c.s==='res'?`<div style="margin-top:12px">${champ('Réserve à lever',p+'.rem')}</div>`:remarque(p+'.rem')}${x.p?.plus?`<button class="btn sup" style="margin:8px 0 0" data-a="rcDel" data-id="${esc(x.p.key)}">Supprimer ce point ajouté</button>`:''}</div>`};
+ const bl=(t,l)=>l.length?`<h2>${t}</h2><div class="carte">${l.map(f).join('')}</div>`:'',s=T[T.indexOf(pg)+1];
+ $('#vue').innerHTML=bl('Points',pg.c.filter(x=>x.z==='pts'))+bl(pg.id==='doc'?'À vérifier':pg.id==='sup'?'Contrôles':'Essais de fonctionnement',pg.c.filter(x=>x.z==='ess'))+
+ (/^(sup|doc)$/.test(pg.id)?'':`<button class="btn sec" data-a="rcAdd">Ajouter un point</button>`)+`<a class="btn" style="text-decoration:none" href="${uR(s?.id)}">${s?'Suivant : '+esc(s.inst||s.lib):'Retour au bilan'}</a>`}
+const txEcart=c=>{const e=ecart(c);return e===null?'':'Écart : '+String(e).replace('.',',')};
+document.addEventListener('input',e=>{const m=/^(recep\.pts\..+)\.[gm]$/.exec(e.target.dataset?.b||'');if(m&&R){const x=[...document.querySelectorAll('[data-ec]')].find(y=>y.dataset.ec===m[1]);if(x)x.textContent=txEcart(lire(m[1]))}});
+function ajoutRecep(){const d=$('#dlg'),i=(l,n)=>`<label class="ch">${l}<input name="${n}" autocomplete="off"></label>`;
+ d.innerHTML=`<form><h2>Ajouter un point</h2><p class="doux">Il compte pour la réception, pas dans la liste de points.</p><label class="ch">Emplacement<select name="cid">${ents(R).map(u=>`<option value="${u.id}" ${u.id===CX.sec?'selected':''}>${esc(u.lib)}</option>`).join('')}</select></label>${i('Équipement','equip')}${i('Point','point')}<label class="ch">Type<select name="type">${Object.entries(TYPES).map(([k,l])=>`<option value="${k}">${k} (${l.toLowerCase()})</option>`).join('')}</select></label>${i('Unité','unite')}<div class="ligne"><button type="button" class="btn sec" id="ann">Annuler</button><button class="btn">Ajouter</button></div></form>`;
+ d.showModal();$('#ann').onclick=()=>d.close();
+ d.querySelector('form').onsubmit=e=>{e.preventDefault();const v=Object.fromEntries([...new FormData(e.target)].map(([k,x])=>[k,x.trim()]));if(!v.equip&&!v.point)return;R.recep.plus.push({key:'r.'+uid(),...v});sauver();d.close();rendre()}}
+async function actionRecep(a,s){
+ if(a==='rcGo'){R.recep=nvRecep();sauver();rendre()}
+ if(a==='rcAdd')ajoutRecep();
+ if(a==='rcDel')demander('Supprimer ce point ajouté et son résultat ?','Supprimer',()=>{R.recep.plus=R.recep.plus.filter(p=>p.key!==s.id);delete R.recep.pts[cle(s.id)];sauver();rendre()});
+ if(a==='rcSup')demander('Effacer tous les résultats de cette réception ? Ils seront perdus définitivement. Le relevé reste intact.','Effacer',()=>{R.recep=null;sauver();rendre()});
+ if(a==='rcXlsx'||a==='rcPart'){let b;const n='RECEPTION_GTB_'+fic(R.site)+'_'+(R.recep.date||'sans-date')+'.xlsx';try{b=xlsxRecep(R)}catch(x){return alerte('Export impossible : '+x.message)}
+  if(a==='rcPart')partager(new File([b],n,{type:b.type}),n);else{telecharger(b,n);$('#fait').textContent='Fichier créé : '+n}}}
+function recepValide(q){if(q===undefined||q===null)return true;const o=x=>x&&typeof x==='object'&&!Array.isArray(x);
+ return o(q)&&['date','ent','pres'].every(k=>typeof q[k]==='string')&&o(q.pts)&&o(q.ess)&&Array.isArray(q.plus)&&q.plus.every(p=>o(p)&&typeof p.key==='string'&&TYPES[p.type]&&['equip','point','unite'].every(k=>typeof p[k]==='string'))
+  &&[q.pts,q.ess].every(m=>Object.entries(m).every(([k,c])=>/^[\w~-]+$/.test(k)&&k!=='__proto__'&&o(c)&&(c.s===null||Object.hasOwn(RES,c.s))&&['rem','g','m'].every(z=>typeof c[z]==='string')))}
+function xlsxRecep(r){const S=`${OX}spreadsheetml/2006/main`,col=i=>String.fromCharCode(65+i),T=pagesRecep(r),L=T.flatMap(x=>x.c.map(c=>{const v=ctl(r,c);return{x,c,v,s:v.s?RES[v.s]:NT}})),q=r.recep;
+ /* Styles : 0 normal, 1 titre, 2 en-tête, 3 texte, 4 centré, 5 OK, 6 réserve, 7 non testé, 8 libellé */
+ const cel=(ref,v,s=3)=>v===''||v==null?`<c r="${ref}" s="${s}"/>`:typeof v==='number'?`<c r="${ref}" s="${s}"><v>${v}</v></c>`:v.f?`<c r="${ref}" s="${s}"><f>${X(v.f)}</f><v>${v.v}</v></c>`:`<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${X(v)}</t></is></c>`;
+ const rang=(n,l,st)=>`<row r="${n}">${l.map((v,i)=>cel(col(i)+n,v,st(i,v))).join('')}</row>`,sR=s=>({OK:5,'Réserve':6,[NT]:7}[s]||4);
+ const table=(tt,rows,W,st)=>({n:rows.length+1,w:W.length,xml:`<worksheet xmlns="${S}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${W.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rang(1,tt,()=>2)}${rows.map((v,i)=>rang(i+2,v,st)).join('')}</sheetData><autoFilter ref="A1:${col(W.length-1)}${rows.length+1}"/><pageMargins left="0.4" right="0.4" top="0.4" bottom="0.5" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;L&amp;F&amp;R&amp;P/&amp;N</oddFooter></headerFooter></worksheet>`});
+ const val=t=>nbr(t)??t.trim(),rs=L.filter(l=>l.v.s==='res');
+ const B=table(['N°','Local','Installation','Contrôle','Type','Réserve à lever'],rs.map((l,i)=>[i+1,l.x.local,l.x.inst,l.c.lib,l.c.p?.type||'',l.v.rem.trim()||'À décrire']),[6,24,28,56,9,70],i=>i===0||i===4?4:3);
+ const C=table(['Local','Installation','Contrôle','Type','Résultat','Lu sur la GTB','Mesuré','Écart','Unité','Remarque'],L.map(l=>[l.x.local,l.x.inst,l.c.lib,l.c.p?.type||'Essai',l.s,val(l.v.g),val(l.v.m),ecart(l.v),l.c.p?.unite||'',l.v.rem.trim()]),[24,28,60,9,13,13,13,10,9,50],(i,v)=>i===4?sR(v):i>2&&i<9?4:3);
+ const cpt=s=>({f:`COUNTIF('Contrôles'!$E$2:$E$${L.length+1},"${s}")`,v:L.filter(l=>l.s===s).length});
+ const I=[['Réception GTB : '+r.site],['Commune',r.commune],['Date de réception',dfr(q.date)],['Entreprise',q.ent],['Personnes présentes',q.pres],[],['Résultat','Nombre'],...['OK','Réserve','Sans objet',NT].map(s=>[s,cpt(s)]),['Total',{f:'SUM(B8:B11)',v:L.length}]];
+ const A={xml:`<worksheet xmlns="${S}"><cols><col min="1" max="1" width="28" customWidth="1"/><col min="2" max="2" width="60" customWidth="1"/></cols><sheetData>${I.map((v,n)=>rang(n+1,v,i=>n===0?1:n===6?2:i?3:8)).join('')}</sheetData><pageSetup paperSize="9" orientation="portrait"/></worksheet>`};
+ const F=[['Synthèse',A],['Réserves',B],['Contrôles',C]],fo=['<sz val="11"/><name val="Calibri"/>','<b/><sz val="16"/><color rgb="FF17313B"/><name val="Calibri"/>','<b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/>','<b/><sz val="11"/><name val="Calibri"/>'],fi=['17313B','D5EEDD','F8D7D4','ECEFF0'];
+ const xf=(f,b,g,h)=>`<xf numFmtId="0" fontId="${f}" fillId="${b}" borderId="${g}" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="${h}" vertical="center"${f===1?'':' wrapText="1"'}/></xf>`;
+ return zip({'[Content_Types].xml':ctypes([['/xl/workbook.xml','spreadsheetml.sheet.main'],...F.map((_,i)=>[`/xl/worksheets/sheet${i+1}.xml`,'spreadsheetml.worksheet']),['/xl/styles.xml','spreadsheetml.styles']]),
+ '_rels/.rels':rels([['officeDocument','xl/workbook.xml']]),
+ 'xl/workbook.xml':`<workbook xmlns="${S}" xmlns:r="${RL}"><sheets>${F.map(([n],i)=>`<sheet name="${n}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets><definedNames>${F.map(([n,f],i)=>f.n?`<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${n}'!$A$1:$${col(f.w-1)}$${f.n}</definedName><definedName name="_xlnm.Print_Titles" localSheetId="${i}">'${n}'!$1:$1</definedName>`:'').join('')}</definedNames></workbook>`,
+ 'xl/_rels/workbook.xml.rels':rels([...F.map((_,i)=>['worksheet',`worksheets/sheet${i+1}.xml`]),['styles','styles.xml']]),
+ ...Object.fromEntries(F.map(([,f],i)=>[`xl/worksheets/sheet${i+1}.xml`,f.xml])),
+ 'xl/styles.xml':`<styleSheet xmlns="${S}"><fonts count="4">${fo.map(x=>`<font>${x}</font>`).join('')}</fonts><fills count="6"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${fi.map(c=>`<fill><patternFill patternType="solid"><fgColor rgb="FF${c}"/><bgColor indexed="64"/></patternFill></fill>`).join('')}</fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border>${['left','right','top','bottom'].map(n=>`<${n} style="thin"><color rgb="FFC5CFD2"/></${n}>`).join('')}<diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="9"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>${xf(1,0,0,'left')}${xf(2,2,1,'center')}${xf(0,0,1,'left')}${xf(0,0,1,'center')}${xf(3,3,1,'center')}${xf(3,4,1,'center')}${xf(0,5,1,'center')}${xf(3,0,1,'left')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`},
+ 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')}
 
 /* ---------- Démarrage ---------- */
 addEventListener('hashchange',rendre);rendre();
