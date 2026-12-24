@@ -655,7 +655,7 @@ const nvCtl=()=>({s:null,rem:'',g:'',m:''}),cle=k=>k.replace(/\./g,'~');
 const nbr=t=>{const x=String(t??'').replace(/[\s\u00a0\u202f]/g,'').replace(',','.');return/^[-+]?(\d+\.?\d*|\.\d+)$/.test(x)?+x:null};
 const ecart=c=>{const a=nbr(c.g),b=nbr(c.m);return a===null||b===null?null:Math.round((a-b)*100)/100};
 const R_SUP=[['vues','Vues graphiques : chaque équipement est présent et affiche les bonnes valeurs'],['noms','Noms des locaux et des circuits identiques à la liste de points'],['alarmes','Alarmes : elles arrivent sur le Supervisor avec un texte clair, puis s\'effacent au retour à la normale'],['histo','Historiques : les courbes s\'enregistrent et restent consultables'],['horaires','Programmes horaires et consignes modifiables depuis la supervision'],['droits','Comptes utilisateurs et droits d\'accès conformes']];
-const R_DOC=[['doe','DOE remis'],['schemas','Schémas électriques à jour, conformes à l\'installation'],['sauv','Sauvegarde de la station Niagara et des programmes d\'automates remise'],['mdp','Mots de passe remis et testés (ne les note pas ici)'],['form','Formation des utilisateurs faite']];
+const R_DOC=[['doe','DOE remis'],['schemas','Schémas électriques à jour, conformes à l\'installation'],['sauv','Sauvegarde du projet'],['mdp','Mots de passe conformes'],['form','Formation des utilisateurs faite']];
 /* Équipements raccordés par bus ou écrans : ils n'ont pas de point dans la liste, mais il faut les essayer. */
 function ptsBus(h){const o=[],a=(id,z,equip,point,type='BUS')=>o.push({key:id+'.'+z,cid:id,equip,point,type,signal:'',unite:'',q:1,circuit:''});
  if(on(h.ecran))a(h.id,'xecr','Écran ECY-Display','Affichage et navigation','IHM');
