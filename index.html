@@ -681,7 +681,7 @@ function essais(h,arr,e){const o=[],a=(k,t)=>o.push([k,t]);
  if(!arr){
   if(on(h.pressostat||{}))a('eau','Manque de pression d\'eau : l\'installation réagit comme prévu');
   if((h.gen||[]).filter(g=>g.etat!=='absent').length>1)a('cascade','Plusieurs générateurs : enclenchement et secours comme prévu');
-  a('auto','Fin des essais : tous les forçages sont remis en automatique');return o}
+  return o}
  if(e.etat==='absent')return o;const x=e.opt||{};
  if(arr==='circuits'){const p=on(e.pompe);
   if(e.type==='ECS'){a('ecs','Température ECS tenue à la consigne');if(on(e.ecs.pbou))a('dboucl','Pompe de bouclage, '+DPL)}
